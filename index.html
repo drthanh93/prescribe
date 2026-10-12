@@ -1206,17 +1206,56 @@ function dispToday(){var t=todayISO();if($('dispFrom'))$('dispFrom').value=t;if(
 let curAtt=[];
 let _attDB;
 function attDB(){return new Promise((res,rej)=>{if(_attDB)return res(_attDB);if(!window.indexedDB)return rej('noidb');const r=indexedDB.open('rx_att',2);r.onupgradeneeded=()=>{const db=r.result;if(!db.objectStoreNames.contains('files'))db.createObjectStore('files',{keyPath:'id'});if(!db.objectStoreNames.contains('approach'))db.createObjectStore('approach',{keyPath:'id'});};r.onsuccess=()=>{_attDB=r.result;res(_attDB);};r.onerror=()=>rej(r.error);});}
-function imgCompress(dataURL,type){return new Promise(res=>{if(!/^image\//.test(type||'')){res(dataURL);return;}try{const img=new Image();img.onload=function(){let w=img.width,h=img.height;const M=1200;if(w>M||h>M){const sc=Math.min(M/w,M/h);w=Math.round(w*sc);h=Math.round(h*sc);}const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);try{res(c.toDataURL('image/jpeg',0.6));}catch(e){res(dataURL);}};img.onerror=function(){res(dataURL);};img.src=dataURL;}catch(e){res(dataURL);}});}
+function imgShrink(dataURL,type,M,q){return new Promise(res=>{if(!/^image\//.test(type||'')){res(dataURL);return;}try{const img=new Image();img.onload=function(){let w=img.width,h=img.height;if(w>M||h>M){const sc=Math.min(M/w,M/h);w=Math.round(w*sc);h=Math.round(h*sc);}const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(img,0,0,w,h);try{res(c.toDataURL('image/jpeg',q));}catch(e){res(dataURL);}};img.onerror=function(){res(dataURL);};img.src=dataURL;}catch(e){res(dataURL);}});}
+function imgCompress(dataURL,type){return imgShrink(dataURL,type,1200,0.6);}
 function compressFiles(files){return Promise.all((files||[]).map(a=>imgCompress(a.data,a.type).then(d=>({name:a.name,type:/^image\//.test(a.type||'')?'image/jpeg':(a.type||''),data:d}))));}
 function idbPutLocal(id,files){return attDB().then(db=>new Promise((res,rej)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').put({id,files});tx.oncomplete=res;tx.onerror=()=>rej(tx.error);}));}
 function safeName(n){return ((n||'file').replace(/[^\w.\-]+/g,'_').slice(-40))||'file';}
-function stUpload(path,dataURL){return _st.ref(path).putString(dataURL,'data_url').then(function(s){return s.ref.getDownloadURL();});}
-function stDelPath(path){try{return _st.ref(path).delete().catch(function(){});}catch(e){return Promise.resolve();}}
-function idbPut(id,files){const p=idbPutLocal(id,files);if(CLOUD&&_db&&_st){(async function(){try{const meta=[];const arr=files||[];for(let i=0;i<arr.length;i++){const f=arr[i];if(f.url){meta.push({name:f.name,type:f.type||'',url:f.url,path:f.path||''});continue;}let dd=f.data||'';if(/^image\//.test(f.type||'')){try{dd=await imgCompress(f.data,f.type);}catch(e){dd=f.data;}}const path='att/'+id+'/'+i+'_'+safeName(f.name);const url=await stUpload(path,dd);meta.push({name:f.name,type:/^image\//.test(f.type||'')?'image/jpeg':(f.type||''),url:url,path:path});}await _db.collection('att').doc(id).set({files:meta,ts:Date.now()});}catch(e){}})();}return p;}
+/* File đính kèm lưu trong Firestore (gói Spark miễn phí): ảnh nén JPEG, file chia mảnh ≤700KB trong collection 'att' */
+const FS_CHUNK=700000;
+function fsSig(s){s=s||'';let h=5381;const st=Math.max(1,Math.floor(s.length/4000));for(let i=0;i<s.length;i+=st)h=((h*33)^s.charCodeAt(i))>>>0;return s.length+'-'+h.toString(36);}
+function stDelPath(path){try{if(_st&&path)return _st.ref(path).delete().catch(function(){});}catch(e){}return Promise.resolve();}
+var _fsErrT=0;function fsErr(e){console.warn('att sync',e);if(Date.now()-_fsErrT>5000){_fsErrT=Date.now();toast('⚠️ Lỗi đồng bộ file đính kèm: '+((e&&e.code)||'network'));}}
+function isDataURL(d){return /^data:/.test(d||'');}
+async function fsWriteChunks(key,data){const n=Math.max(1,Math.ceil(data.length/FS_CHUNK));for(let k=0;k<n;k++){await _db.collection('att').doc(key+'__'+k).set({chunk:true,c:data.slice(k*FS_CHUNK,(k+1)*FS_CHUNK)});}return n;}
+function fsDelChunks(m){if(!m||!m.key)return Promise.resolve();const ps=[];for(let k=0;k<(m.n||0);k++)ps.push(_db.collection('att').doc(m.key+'__'+k).delete().catch(function(){}));return Promise.all(ps);}
+async function fsReadChunks(m){const ps=[];for(let k=0;k<(m.n||0);k++)ps.push(_db.collection('att').doc(m.key+'__'+k).get());const sn=await Promise.all(ps);let s='';for(const d of sn){if(!d.exists)throw new Error('missing chunk');s+=(d.data()||{}).c||'';}return s;}
+function urlToDataURL(url){return fetch(url).then(function(r){if(!r.ok)throw new Error('http '+r.status);return r.blob();}).then(function(b){return new Promise(function(res,rej){const fr=new FileReader();fr.onload=function(){res(fr.result);};fr.onerror=rej;fr.readAsDataURL(b);});});}
+async function fsSaveFiles(id,files){
+  const sn=await _db.collection('att').doc(id).get();
+  const old=(sn&&sn.exists)?(((sn.data()||{}).files)||[]):[];
+  const meta=[],keep=new Set(),arr=files||[];
+  for(let i=0;i<arr.length;i++){const f=arr[i];const d=f.data||'';
+    if(!isDataURL(d)){const o=old.find(x=>x.name===f.name&&(x.key||x.url));if(o){meta.push(o);if(o.key)keep.add(o.key);}else if(f.url)meta.push({name:f.name,type:f.type||'',url:f.url,path:f.path||''});continue;}
+    const sig=f.sig||fsSig(d);
+    const o=old.find(x=>x.name===f.name&&x.sig===sig&&x.key);
+    if(o){meta.push(o);keep.add(o.key);continue;}
+    let dd=d,type=f.type||'';
+    if(/^image\//.test(type)){try{dd=await imgCompress(d,type);type='image/jpeg';}catch(e){}}
+    const key=id+'__'+Date.now().toString(36)+i;
+    const n=await fsWriteChunks(key,dd);
+    meta.push({name:f.name,type:type,key:key,n:n,sig:sig,size:dd.length});
+  }
+  await _db.collection('att').doc(id).set({files:meta,ts:Date.now(),v:2});
+  for(const o of old){if(o.key&&!keep.has(o.key))await fsDelChunks(o);if(o.path&&!meta.some(m=>m.path===o.path))stDelPath(o.path);}
+}
+function idbPut(id,files){const p=idbPutLocal(id,files);if(CLOUD&&_db){fsSaveFiles(id,files).catch(fsErr);}return p;}
 function idbGetLocal(id){return attDB().then(db=>new Promise(res=>{const tx=db.transaction('files','readonly');const rq=tx.objectStore('files').get(id);rq.onsuccess=()=>res(rq.result?rq.result.files:[]);rq.onerror=()=>res([]);})).catch(()=>[]);}
-function idbGet(id){return idbGetLocal(id).then(function(local){if(!(CLOUD&&_db))return local;return _db.collection('att').doc(id).get().then(function(sn){var cloud=[];if(sn&&sn.exists)cloud=(((sn.data()||{}).files)||[]).map(function(a){return {name:a.name,type:a.type||'',data:a.url||a.data||'',url:a.url||'',path:a.path||''};});var map=new Map();cloud.forEach(function(a){map.set(a.name,a);});(local||[]).forEach(function(a){map.set(a.name,a);});return Array.from(map.values());}).catch(function(){return local;});});}
+function idbGet(id){return idbGetLocal(id).then(function(local){if(!(CLOUD&&_db))return local;return _db.collection('att').doc(id).get().then(async function(sn){
+  const metas=(sn&&sn.exists)?(((sn.data()||{}).files)||[]):[];
+  const loc=new Map((local||[]).map(function(a){return [a.name,a];}));
+  const out=[];let changed=false,needMig=false;
+  for(const m of metas){const l=loc.get(m.name);
+    if(l&&isDataURL(l.data)){if(m.sig&&!l.sig)l.sig=m.sig;out.push(l);loc.delete(m.name);if(m.url&&!m.key)needMig=true;continue;}
+    if(m.key){try{const d=await fsReadChunks(m);out.push({name:m.name,type:m.type||'',data:d,sig:m.sig||''});changed=true;}catch(e){console.warn('chunk',e);}continue;}
+    if(m.url){try{const d=await urlToDataURL(m.url);out.push({name:m.name,type:m.type||'',data:d});changed=true;needMig=true;}catch(e){out.push({name:m.name,type:m.type||'',data:m.url,url:m.url,path:m.path||''});}continue;}
+  }
+  loc.forEach(function(a){out.push(a);});
+  if(changed)idbPutLocal(id,out).catch(function(){});
+  if(needMig)fsSaveFiles(id,out).catch(fsErr);
+  return out;}).catch(function(){return local;});});}
 function idbDelLocal(id){return attDB().then(db=>new Promise(res=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').delete(id);tx.oncomplete=res;tx.onerror=res;})).catch(()=>{});}
-function idbDel(id){if(CLOUD&&_db){_db.collection('att').doc(id).get().then(function(sn){if(sn&&sn.exists){(((sn.data()||{}).files)||[]).forEach(function(a){if(a.path)stDelPath(a.path);});}_db.collection('att').doc(id).delete().catch(function(){});}).catch(function(){});}return idbDelLocal(id);}
+function idbDel(id){if(CLOUD&&_db){_db.collection('att').doc(id).get().then(function(sn){if(sn&&sn.exists){(((sn.data()||{}).files)||[]).forEach(function(a){if(a.key)fsDelChunks(a);if(a.path)stDelPath(a.path);});}_db.collection('att').doc(id).delete().catch(function(){});}).catch(function(){});}return idbDelLocal(id);}
 function onAttPick(inp){[...inp.files].forEach(f=>{const r=new FileReader();r.onload=()=>{curAtt.push({name:f.name,type:f.type||'',data:r.result});renderAtt();};r.readAsDataURL(f);});inp.value='';}
 function renderAtt(){const box=$('attList');if(!box)return;box.innerHTML=curAtt.map((a,i)=>{const isImg=(a.type||'').startsWith('image/');const thumb=isImg?`<img src="${a.data}" class="att-thumb">`:`<div class="att-thumb">📄 PDF</div>`;return `<div class="att-item"><a href="#" onclick="openAtt(${i});return false;" title="Xem">${thumb}</a><div class="att-name" title="${esc(a.name)}">${esc(a.name)}</div><button class="att-del" onclick="delAtt(${i})" title="Xóa">×</button></div>`;}).join('');}
 function openAtt(i){const a=curAtt[i];if(!a)return;try{const arr=a.data.split(',');const mime=(arr[0].match(/:(.*?);/)||[])[1]||a.type||'application/octet-stream';const bin=atob(arr[1]);const u8=new Uint8Array(bin.length);for(let j=0;j<bin.length;j++)u8[j]=bin.charCodeAt(j);const url=URL.createObjectURL(new Blob([u8],{type:mime}));window.open(url,'_blank');}catch(e){const w=window.open();if(w)w.location=a.data;}}
@@ -1284,9 +1323,16 @@ let _apList=[],_apTopics=[],_apView=null;
 function loadApTopics(){_apTopics=jget(LS_APTOP,[]);}
 function saveApTopics(){jset(LS_APTOP,_apTopics);cloudPushDebounced("approachTopics");}
 function apPutLocal(rec){return attDB().then(db=>new Promise((res,rej)=>{const tx=db.transaction('approach','readwrite');tx.objectStore('approach').put(rec);tx.oncomplete=res;tx.onerror=()=>rej(tx.error);}));}
-function apPut(rec){const p=apPutLocal(rec);if(CLOUD&&_db&&_st){(async function(){try{let url=rec.url,path=rec.path;if(!url&&rec.data&&/^data:/.test(rec.data)){let dd=rec.data;if(/^image\//.test(rec.type||'')){try{dd=await imgCompress(rec.data,rec.type);}catch(e){dd=rec.data;}}path='apimg/'+rec.id;url=await stUpload(path,dd);}await _db.collection('apimg').doc(rec.id).set({id:rec.id,topicId:rec.topicId||'',title:rec.title||'',type:/^image\//.test(rec.type||'')?'image/jpeg':(rec.type||''),url:url||'',path:path||'',mode:rec.mode||'pk'});}catch(e){}})();}return p;}
+async function apFitImg(data,type){let d=await imgShrink(data,type,1600,0.7);let M=1400,q=0.6;while(d.length>900000&&M>=600){d=await imgShrink(data,type,M,q);M-=200;q=Math.max(0.4,q-0.05);}return d;}
+async function apCloudPut(rec){let data=rec.data||'',type=rec.type||'';const doc={id:rec.id,topicId:rec.topicId||'',title:rec.title||'',mode:rec.mode||'pk',v:2};
+  if(isDataURL(data)){if(!rec._c&&/^image\//.test(type)){data=await apFitImg(data,type);type='image/jpeg';}if(data.length>1000000)throw {code:'ảnh quá lớn'};doc.data=data;doc.type=type;doc.url='';doc.path='';}
+  else{doc.type=type;doc.url=rec.url||data||'';doc.path=rec.path||'';}
+  const old=await _db.collection('apimg').doc(rec.id).get().catch(function(){return null;});
+  await _db.collection('apimg').doc(rec.id).set(doc);
+  if(old&&old.exists){const o=old.data()||{};if(o.path&&doc.data)stDelPath(o.path);}}
+function apPut(rec){const p=apPutLocal(rec);if(CLOUD&&_db){apCloudPut(rec).catch(fsErr);}return p;}
 function apAllLocal(){return attDB().then(db=>new Promise(r2=>{const tx=db.transaction('approach','readonly');const rq=tx.objectStore('approach').getAll();rq.onsuccess=()=>r2(rq.result||[]);rq.onerror=()=>r2([]);})).catch(()=>[]);}
-function apAll(){return apAllLocal().then(function(local){if(!(CLOUD&&_db))return local;return _db.collection('apimg').get().then(function(snap){const map=new Map();(local||[]).forEach(x=>map.set(x.id,x));snap.forEach(function(d){const v=d.data();if(v&&v.id)map.set(v.id,{id:v.id,topicId:v.topicId||'',title:v.title||'',type:v.type||'',data:v.url||v.data||'',mode:v.mode||'pk'});});return [...map.values()];}).catch(function(){return local;});});}
+function apAll(){return apAllLocal().then(function(local){if(!(CLOUD&&_db))return local;return _db.collection('apimg').get().then(function(snap){const map=new Map();const loc=new Map();(local||[]).forEach(x=>{map.set(x.id,x);loc.set(x.id,x);});snap.forEach(function(d){const v=d.data();if(!v||!v.id)return;if(!v.data&&v.url){const l=loc.get(v.id);if(l&&isDataURL(l.data)){const r={id:v.id,topicId:v.topicId||'',title:v.title||'',type:l.type||v.type||'',data:l.data,mode:v.mode||'pk'};map.set(v.id,r);apCloudPut(r).catch(fsErr);return;}}map.set(v.id,{id:v.id,topicId:v.topicId||'',title:v.title||'',type:v.type||'',data:v.data||v.url||'',url:v.data?'':(v.url||''),path:v.path||'',mode:v.mode||'pk',_c:v.data?1:0});});return [...map.values()];}).catch(function(){return local;});});}
 function apDelDbLocal(id){return attDB().then(db=>new Promise(r2=>{const tx=db.transaction('approach','readwrite');tx.objectStore('approach').delete(id);tx.oncomplete=r2;tx.onerror=r2;})).catch(()=>{});}
 function apDelDb(id){if(CLOUD&&_db){_db.collection('apimg').doc(id).get().then(function(sn){if(sn&&sn.exists){const v=sn.data()||{};if(v.path)stDelPath(v.path);}_db.collection('apimg').doc(id).delete().catch(function(){});}).catch(function(){});}return apDelDbLocal(id);}
 function openApproach(){show('approachOverlay');loadApTopics();apAll().then(l=>{_apList=l;_apView=null;apRenderTopics('');});}
@@ -1700,7 +1746,7 @@ function cloudInit(){
   const ov=document.getElementById('loginOverlay');if(ov)ov.style.display='flex';
   _auth.onAuthStateChanged(function(u){
     const ov=document.getElementById('loginOverlay');const b=document.getElementById('cloudBtn');
-    var ui=document.getElementById('userInfo'),ue=document.getElementById('userEmail');if(u){if(ov)ov.style.display='none';if(b)b.style.display='inline-block';if(ui&&ue){ue.textContent=(u.email||'');ui.style.display='inline-block';}startSync();loadPermsAndPick();}
+    var ui=document.getElementById('userInfo'),ue=document.getElementById('userEmail');if(u){if(ov)ov.style.display='none';if(b)b.style.display='inline-block';if(ui&&ue){ue.textContent=(u.email||'');ui.style.display='inline-block';}startSync();loadPermsAndPick();setTimeout(function(){fsMigrate().catch(function(){});},5000);}
     else{if(ov)ov.style.display='flex';if(b)b.style.display='none';if(ui)ui.style.display='none';const st=document.getElementById('loginState');if(st)st.textContent='';}
   });
 }
@@ -1752,6 +1798,11 @@ function cloudPushDebounced(key){
   if(!CLOUD||_applying)return;
   clearTimeout(_pushT[key]);_pushT[key]=setTimeout(function(){cloudPush(key);},400);
 }
+async function fsMigrate(){if(!(CLOUD&&_db))return;if(jget('rx_fs_mig_v2',false))return;let nOk=0,nLeft=0,err=0;
+  try{const recs=await idbAll();for(const r of recs){try{const sn=await _db.collection('att').doc(r.id).get();if(!sn.exists)continue;const metas=((sn.data()||{}).files)||[];if(!metas.some(m=>m.url&&!m.key))continue;const loc=new Map((r.files||[]).map(f=>[f.name,f]));const files=metas.map(function(m){const l=loc.get(m.name);if(m.url&&!m.key){if(l&&isDataURL(l.data)){nOk++;return l;}nLeft++;}return {name:m.name,data:''};});await fsSaveFiles(r.id,files);}catch(e){err++;console.warn('mig att',r.id,e);}}}catch(e){err++;}
+  try{const aps=await apAllLocal();const loc=new Map(aps.map(a=>[a.id,a]));const snap=await _db.collection('apimg').get();for(const d of snap.docs){const v=d.data()||{};if(v.data||!v.url)continue;const l=loc.get(v.id);if(l&&isDataURL(l.data)){try{await apCloudPut({id:v.id,topicId:v.topicId,title:v.title,type:l.type||v.type,data:l.data,mode:v.mode});nOk++;}catch(e){err++;}}else nLeft++;}}catch(e){err++;}
+  if(!err)jset('rx_fs_mig_v2',true);
+  if(nOk)toast('☁️ Đã chuyển '+nOk+' file đính kèm sang lưu trữ mới'+(nLeft?(' · còn '+nLeft+' file chưa có trên máy này'):''));}
 function cloudPushData(obj){
   if(!CLOUD||!_db)return Promise.resolve();
   const ps=[];for(const key in obj){if(obj[key]!=null)ps.push(_db.collection('app').doc(key).set({list:obj[key],ts:Date.now()}).catch(function(){}));}
