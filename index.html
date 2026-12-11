@@ -172,7 +172,7 @@
   #printView{display:none;}
   @media print{
     @page{size:A4;margin:18mm 16mm;}
-    .topbar,.wrap,.overlay,.toast,#sideNav,#modeOverlay,#loginOverlay{display:none!important;}
+    .topbar,.wrap,.overlay,.toast,#sideNav,#modeOverlay,#loginOverlay,#pwOverlay{display:none!important;}
     html,body{background:#fff!important;}
     #printView,#printView *{background:transparent!important;background-color:transparent!important;}
     #printView{display:block!important;font-family:"Times New Roman",Times,serif;color:#000;font-size:15px;line-height:1.55;}
@@ -214,6 +214,9 @@
   .mode-btn.pk{color:#0d47a1;} .mode-btn.tt{color:#b3005e;}
   .mode-btn:hover{background:#e3f2fd;border-color:var(--blue);}
   #cloudBtn{display:none;}
+  #pwBtn{display:none;}
+  #pwOverlay{position:fixed;inset:0;background:rgba(13,27,42,.6);display:none;align-items:center;justify-content:center;z-index:9998;font-family:'Segoe UI',Arial,sans-serif;}
+  #pwOverlay .login-card button.pw-cancel{background:#fff;color:var(--blue);border:1px solid var(--blue);margin-top:8px;}
   .kho-bar{margin:2px 0 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
   .kho-lbl{font-weight:600;color:#5a6b80;font-size:14px;}
   .kho-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
@@ -270,6 +273,18 @@
     <div id="loginState" class="login-state">Đang kết nối máy chủ…</div>
   </div>
 </div>
+<div id="pwOverlay" onclick="if(event.target===this)closeChangePw()">
+  <div class="login-card">
+    <h2>🔑 Đổi mật khẩu</h2>
+    <div class="login-sub" id="pwSub"></div>
+    <input id="pwCur" type="password" placeholder="Mật khẩu hiện tại" autocomplete="current-password">
+    <input id="pwNew" type="password" placeholder="Mật khẩu mới (ít nhất 6 ký tự)" autocomplete="new-password">
+    <input id="pwNew2" type="password" placeholder="Nhập lại mật khẩu mới" autocomplete="new-password" onkeydown="if(event.key==='Enter')doChangePw()">
+    <button id="pwSave" onclick="doChangePw()">Lưu mật khẩu mới</button>
+    <button class="pw-cancel" onclick="closeChangePw()">Hủy</button>
+    <div id="pwErr" class="login-err"></div>
+  </div>
+</div>
 <div id="modeOverlay">
   <div class="mode-card">
     <h2>Chọn chế độ khám</h2>
@@ -284,6 +299,7 @@
   <h1>💊 Phần mềm kê toa thuốc</h1>
   <span id="userInfo" style="display:none;font-size:13px;font-weight:600;color:#0d47a1;background:#e3f0ff;padding:6px 12px;border-radius:8px;">👤 <span id="userEmail"></span></span>
   <button id="cloudBtn" onclick="cloudLogout()" class="ghost" style="background:#ffdede;color:#c62828;border:1px solid #ef9a9a;font-weight:700;">🔓 Đăng xuất</button>
+  <button id="pwBtn" onclick="openChangePw()" class="ghost" style="background:#fff4d6;color:#8a5a00;border:1px solid #f0c36d;font-weight:700;">🔑 Đổi mật khẩu</button>
   <button onclick="openProto()" class="ghost" style="margin-left:auto">🧩 Phác đồ</button>
   <button onclick="openApproach()" class="ghost">📚 Sơ đồ phác đồ</button>
   <button onclick="doPrint()">🖨️ In / PDF</button>
@@ -1746,8 +1762,8 @@ function cloudInit(){
   const ov=document.getElementById('loginOverlay');if(ov)ov.style.display='flex';
   _auth.onAuthStateChanged(function(u){
     const ov=document.getElementById('loginOverlay');const b=document.getElementById('cloudBtn');
-    var ui=document.getElementById('userInfo'),ue=document.getElementById('userEmail');if(u){if(ov)ov.style.display='none';if(b)b.style.display='inline-block';if(ui&&ue){ue.textContent=(u.email||'');ui.style.display='inline-block';}startSync();loadPermsAndPick();setTimeout(function(){fsMigrate().catch(function(){});},5000);}
-    else{if(ov)ov.style.display='flex';if(b)b.style.display='none';if(ui)ui.style.display='none';const st=document.getElementById('loginState');if(st)st.textContent='';}
+    var ui=document.getElementById('userInfo'),ue=document.getElementById('userEmail');if(u){if(ov)ov.style.display='none';if(b)b.style.display='inline-block';var pb=document.getElementById('pwBtn');if(pb)pb.style.display='inline-block';if(ui&&ue){ue.textContent=(u.email||'');ui.style.display='inline-block';}startSync();loadPermsAndPick();setTimeout(function(){fsMigrate().catch(function(){});},5000);}
+    else{if(ov)ov.style.display='flex';if(b)b.style.display='none';var pb2=document.getElementById('pwBtn');if(pb2)pb2.style.display='none';closeChangePw();if(ui)ui.style.display='none';const st=document.getElementById('loginState');if(st)st.textContent='';}
   });
 }
 function cloudLogin(){
@@ -1759,6 +1775,33 @@ function cloudLogin(){
   _auth.signInWithEmailAndPassword(em,pw).catch(function(e){err.textContent='Đăng nhập thất bại: '+((e&&e.code)?e.code:'lỗi');}).finally(function(){btn.disabled=false;btn.textContent='Đăng nhập';});
 }
 function cloudLogout(){if(_auth&&confirm('Đăng xuất khỏi tài khoản đám mây?'))_auth.signOut().then(function(){location.reload();});}
+function openChangePw(){
+  if(!_auth||!_auth.currentUser)return;
+  ['pwCur','pwNew','pwNew2'].forEach(function(id){document.getElementById(id).value='';});
+  document.getElementById('pwErr').textContent='';
+  document.getElementById('pwSub').textContent=_auth.currentUser.email||'';
+  document.getElementById('pwOverlay').style.display='flex';
+  setTimeout(function(){document.getElementById('pwCur').focus();},50);
+}
+function closeChangePw(){var o=document.getElementById('pwOverlay');if(o)o.style.display='none';}
+function doChangePw(){
+  var u=_auth&&_auth.currentUser;if(!u)return;
+  var cur=document.getElementById('pwCur').value||'',n1=document.getElementById('pwNew').value||'',n2=document.getElementById('pwNew2').value||'';
+  var err=document.getElementById('pwErr');err.textContent='';
+  if(!cur){err.textContent='Vui lòng nhập mật khẩu hiện tại.';return;}
+  if(n1.length<6){err.textContent='Mật khẩu mới phải có ít nhất 6 ký tự.';return;}
+  if(n1!==n2){err.textContent='Hai lần nhập mật khẩu mới không khớp.';return;}
+  if(n1===cur){err.textContent='Mật khẩu mới phải khác mật khẩu hiện tại.';return;}
+  var btn=document.getElementById('pwSave');btn.disabled=true;btn.textContent='Đang lưu…';
+  var cred=firebase.auth.EmailAuthProvider.credential(u.email,cur);
+  u.reauthenticateWithCredential(cred).then(function(){return u.updatePassword(n1);}).then(function(){
+    closeChangePw();toast('✅ Đã đổi mật khẩu thành công');
+  }).catch(function(e){
+    var c=(e&&e.code)||'';
+    var m={'auth/wrong-password':'Mật khẩu hiện tại không đúng.','auth/invalid-credential':'Mật khẩu hiện tại không đúng.','auth/invalid-login-credentials':'Mật khẩu hiện tại không đúng.','auth/weak-password':'Mật khẩu mới quá yếu (ít nhất 6 ký tự).','auth/too-many-requests':'Thử sai quá nhiều lần, vui lòng đợi vài phút.','auth/network-request-failed':'Lỗi mạng, vui lòng kiểm tra kết nối.','auth/requires-recent-login':'Phiên đăng nhập đã cũ, vui lòng đăng xuất rồi đăng nhập lại.'};
+    err.textContent=m[c]||('Đổi mật khẩu thất bại: '+(c||'lỗi'));
+  }).finally(function(){btn.disabled=false;btn.textContent='Lưu mật khẩu mới';});
+}
 function startSync(){
   if(_cloudReady)return;_cloudReady=true;
   Object.keys(CLOUD_KEYS).forEach(function(key){
