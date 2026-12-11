@@ -214,7 +214,7 @@
   .mode-btn.pk{color:#0d47a1;} .mode-btn.tt{color:#b3005e;}
   .mode-btn:hover{background:#e3f2fd;border-color:var(--blue);}
   #cloudBtn{display:none;}
-  @media print{.rx-date-in{display:none!important;}}
+  @media print{.rx-date-in,#updBar{display:none!important;}}
   #pwBtn{display:none;}
   #pwOverlay{position:fixed;inset:0;background:rgba(13,27,42,.6);display:none;align-items:center;justify-content:center;z-index:9998;font-family:'Segoe UI',Arial,sans-serif;}
   #pwOverlay .login-card button.pw-cancel{background:#fff;color:var(--blue);border:1px solid var(--blue);margin-top:8px;}
@@ -286,6 +286,7 @@
     <div id="pwErr" class="login-err"></div>
   </div>
 </div>
+<div id="updBar" style="display:none;position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:10001;background:#2e7d32;color:#fff;padding:10px 18px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.3);font-weight:700;font-family:'Segoe UI',Arial,sans-serif;cursor:pointer" onclick="doAppUpdate()">🔄 Có bản phần mềm mới — bấm để tải lại</div>
 <div id="modeOverlay">
   <div class="mode-card">
     <h2>Chọn chế độ khám</h2>
@@ -1779,6 +1780,19 @@ function cloudLogin(){
   _auth.signInWithEmailAndPassword(em,pw).catch(function(e){err.textContent='Đăng nhập thất bại: '+((e&&e.code)?e.code:'lỗi');}).finally(function(){btn.disabled=false;btn.textContent='Đăng nhập';});
 }
 function cloudLogout(){if(_auth&&confirm('Đăng xuất khỏi tài khoản đám mây?'))_auth.signOut().then(function(){location.reload();});}
+/* ===== Tự kiểm tra bản mới ===== */
+const APP_BUILD='2026-12-11c';
+let _newBuild=null;
+function checkAppUpdate(){
+  if(!/^https?:$/.test(location.protocol))return;
+  fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():'';}).then(function(t){
+    var m=t.match(/const APP_BUILD='([^']+)'/);
+    if(m&&m[1]!==APP_BUILD){_newBuild=m[1];var b=document.getElementById('updBar');if(b)b.style.display='block';}
+  }).catch(function(){});
+}
+function doAppUpdate(){location.replace(location.pathname+'?v='+encodeURIComponent(_newBuild||Date.now())+location.hash);}
+setTimeout(checkAppUpdate,3000);setInterval(checkAppUpdate,5*60*1000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)checkAppUpdate();});
 function openChangePw(){
   if(!_auth||!_auth.currentUser)return;
   ['pwCur','pwNew','pwNew2'].forEach(function(id){document.getElementById(id).value='';});
