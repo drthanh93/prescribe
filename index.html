@@ -218,6 +218,13 @@
   #pwBtn{display:none;}
   #pwOverlay{position:fixed;inset:0;background:rgba(13,27,42,.6);display:none;align-items:center;justify-content:center;z-index:9998;font-family:'Segoe UI',Arial,sans-serif;}
   #pwOverlay .login-card button.pw-cancel{background:#fff;color:var(--blue);border:1px solid var(--blue);margin-top:8px;}
+  #pwOverlay.forced{background:#0d1b2a;z-index:10000;}
+  .pw-force-msg{display:none;background:#fff3e0;border:1px solid #ffcc80;color:#8a4b00;border-radius:8px;padding:9px 11px;font-size:13px;margin:0 0 10px;text-align:left;line-height:1.45;}
+  #pwOverlay.forced .pw-force-msg{display:block;}
+  .perm-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #eef2f7;font-size:13px;}
+  .btn-reset-pw{background:#fff4d6;color:#8a5a00;border:1px solid #f0c36d;border-radius:5px;padding:4px 8px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;}
+  .btn-reset-pw:disabled{opacity:.5;cursor:default;}
+  .badge-mustpw{background:#fff3e0;color:#b26a00;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;white-space:nowrap;}
   .kho-bar{margin:2px 0 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
   .kho-lbl{font-weight:600;color:#5a6b80;font-size:14px;}
   .kho-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
@@ -354,6 +361,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-storage-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-functions-compat.js"></script>
 <div id="loginOverlay">
   <div class="login-card">
     <h2>🔒 Đăng nhập</h2>
@@ -370,11 +378,12 @@
   <div class="login-card">
     <h2>🔑 Đổi mật khẩu</h2>
     <div class="login-sub" id="pwSub"></div>
+    <div class="pw-force-msg">⚠️ Mật khẩu của tài khoản này vừa được quản trị viên <b>đặt lại</b>. Vui lòng đặt <b>mật khẩu mới</b> (khác email) để tiếp tục sử dụng.</div>
     <input id="pwCur" type="password" placeholder="Mật khẩu hiện tại" autocomplete="current-password">
     <input id="pwNew" type="password" placeholder="Mật khẩu mới (ít nhất 6 ký tự)" autocomplete="new-password">
     <input id="pwNew2" type="password" placeholder="Nhập lại mật khẩu mới" autocomplete="new-password" onkeydown="if(event.key==='Enter')doChangePw()">
     <button id="pwSave" onclick="doChangePw()">Lưu mật khẩu mới</button>
-    <button class="pw-cancel" onclick="closeChangePw()">Hủy</button>
+    <button class="pw-cancel" id="pwCancel" onclick="pwCancelClick()">Hủy</button>
     <div id="pwErr" class="login-err"></div>
   </div>
 </div>
@@ -584,7 +593,7 @@
     <button class="close" onclick="closeModal('adminOverlay')">&times;</button>
     <button class="btn-sm" onclick="backToModePicker()" style="margin-bottom:8px">← Quay lại chọn chế độ</button>
     <h3>👤 Quản lý quyền tài khoản</h3>
-    <p style="font-size:13px;color:#5a6b80;margin:2px 0 12px">Người dùng tự bấm <b>"Đăng ký tài khoản mới"</b> ở màn đăng nhập. Sau đó họ hiện trong danh sách dưới đây (trạng thái <b>Chờ duyệt</b>) — sếp chọn quyền cho từng người. (Có thể nhập trước email + quyền ở ô bên dưới nếu muốn cấp sẵn.)</p>
+    <p style="font-size:13px;color:#5a6b80;margin:2px 0 12px">Người dùng tự bấm <b>"Đăng ký tài khoản mới"</b> ở màn đăng nhập. Sau đó họ hiện trong danh sách dưới đây (trạng thái <b>Chờ duyệt</b>) — sếp chọn quyền cho từng người. (Có thể nhập trước email + quyền ở ô bên dưới nếu muốn cấp sẵn.)<br>🔑 <b>Đặt lại MK</b>: mật khẩu của người đó trở về <b>chính email đăng nhập</b>; lần đăng nhập tới họ bắt buộc phải đổi mật khẩu mới.</p>
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
       <input id="permEmail" placeholder="email tài khoản (cấp trước, tùy chọn)" style="flex:1;min-width:180px;padding:8px;border:1px solid var(--line);border-radius:6px">
       <select id="permMode" style="padding:8px;border:1px solid var(--line);border-radius:6px">
@@ -920,15 +929,39 @@ function showModePicker(){var mo=document.getElementById('modeOverlay');if(mo)mo
 function setMode(m){if(_perm&&_perm.mode&&_perm.mode!=='both'&&_perm.mode!==m){toast('Tài khoản không có quyền vào chế độ này');return;}curMode=m;jset('rx_curmode',m);curKho=m;jset('rx_curkho',m);var mo=document.getElementById('modeOverlay');if(mo)mo.style.display='none';if(typeof buildIndex==='function')buildIndex();renderKhoBars();try{if(typeof renderPatientList==='function')renderPatientList();}catch(e){}try{if(typeof showTab==='function')showTab('reception');}catch(e){}var msb=document.getElementById('modeSwitchBtn');if(msb)msb.style.display=(_perm&&(_perm.mode==='both'||_perm.admin))?'':'none';toast(MODES[m]);}
 function updateAdminBtn(){var b=document.getElementById('adminBtn');if(b)b.style.display=(_perm&&_perm.admin)?'':'none';}
 function showModePickerFiltered(){var allowed=(_perm&&_perm.mode)?_perm.mode:'both';var pk=document.querySelector('#modeOverlay .mode-btn.pk');var tt=document.querySelector('#modeOverlay .mode-btn.tt');var msg=document.getElementById('modeMsg');var mo=document.getElementById('modeOverlay');var ab=document.getElementById('modeAdminBtn');if(ab)ab.style.display=(_perm&&_perm.admin&&allowed!=='none')?'':'none';if(allowed==='none'){if(pk)pk.style.display='none';if(tt)tt.style.display='none';if(msg)msg.innerHTML='⏳ Tài khoản chưa được cấp quyền.<br>Vui lòng liên hệ quản trị để được cấp chế độ, rồi đăng nhập lại.<br><button class="kho-tab" style="margin-top:12px" onclick="cloudLogout()">Đăng xuất</button>';if(mo)mo.style.display='flex';return;}if(msg)msg.innerHTML='';if(pk)pk.style.display=(allowed==='tt')?'none':'';if(tt)tt.style.display=(allowed==='pk')?'none':'';if(allowed==='pk'){setMode('pk');return;}if(allowed==='tt'){setMode('tt');return;}if(mo)mo.style.display='flex';}
-function loadPermsAndPick(){if(!(CLOUD&&_db&&_auth)){_perm={mode:'both',admin:false};showModePickerFiltered();return;}_db.collection('perms').get().then(function(snap){var map={};var anyAdmin=false;snap.forEach(function(d){var v=d.data()||{};map[d.id]=v;if(v.admin)anyAdmin=true;});var email=((_auth.currentUser&&_auth.currentUser.email)||'').toLowerCase();var p=map[email];if(!anyAdmin){_perm={mode:'both',admin:true};}else if(p){_perm={mode:p.mode||'both',admin:!!p.admin};}else{_perm={mode:'none',admin:false};}updateAdminBtn();showModePickerFiltered();}).catch(function(){_perm={mode:'both',admin:false};updateAdminBtn();showModePickerFiltered();});}
+function loadPermsAndPick(){if(!(CLOUD&&_db&&_auth)){_perm={mode:'both',admin:false};showModePickerFiltered();return;}_db.collection('perms').get().then(function(snap){var map={};var anyAdmin=false;snap.forEach(function(d){var v=d.data()||{};map[d.id]=v;if(v.admin)anyAdmin=true;});var email=((_auth.currentUser&&_auth.currentUser.email)||'').toLowerCase();var p=map[email];if(!anyAdmin){_perm={mode:'both',admin:true};}else if(p){_perm={mode:p.mode||'both',admin:!!p.admin};}else{_perm={mode:'none',admin:false};}updateAdminBtn();if(p&&p.mustChangePw){openChangePw(true);return;}showModePickerFiltered();}).catch(function(){_perm={mode:'both',admin:false};updateAdminBtn();showModePickerFiltered();});}
 function openAdmin(){show('adminOverlay');renderPermList();}
 function openAdminFromMode(){var mo=document.getElementById('modeOverlay');if(mo)mo.style.display='none';openAdmin();}
 function backToModePicker(){closeModal('adminOverlay');showModePickerFiltered();}
-function renderPermList(){if(!_db)return;_db.collection('perms').get().then(function(snap){var rows=[];snap.forEach(function(d){var v=d.data()||{};var eid=String(d.id).replace(/'/g,'');function opt(val,lab){return '<option value="'+val+'"'+(((v.mode||'none')===val)?' selected':'')+'>'+lab+'</option>';}rows.push('<div style="display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid #eef2f7;font-size:13px">'+'<span style="flex:1;word-break:break-all">'+esc(d.id)+'</span>'+'<select onchange="setPermMode(&#39;'+eid+'&#39;,this.value)" style="padding:4px;border:1px solid var(--line);border-radius:5px">'+opt('none','Chờ duyệt')+opt('pk','Phòng khám')+opt('tt','Từ thiện')+opt('both','Cả 2')+'</select>'+'<label style="font-size:12px"><input type="checkbox" '+(v.admin?'checked':'')+' onchange="setPermAdmin(&#39;'+eid+'&#39;,this.checked)"> QT</label>'+'<button class="mini-del" onclick="delPerm(&#39;'+eid+'&#39;)">×</button></div>');});document.getElementById('permList').innerHTML='<div style="font-size:12px;color:#5a6b80;margin-bottom:6px">Tài khoản đã đăng ký — chọn quyền cho từng người (Chờ duyệt = chưa vào được):</div>'+(rows.join('')||'<p style="color:#7a8aa0;font-size:13px">Chưa có tài khoản nào đăng ký.</p>');}).catch(function(){});}
+function renderPermList(){if(!_db)return;_db.collection('perms').get().then(function(snap){var rows=[];snap.forEach(function(d){var v=d.data()||{};var eid=String(d.id).replace(/'/g,'');function opt(val,lab){return '<option value="'+val+'"'+(((v.mode||'none')===val)?' selected':'')+'>'+lab+'</option>';}var me=((_auth&&_auth.currentUser&&_auth.currentUser.email)||'').toLowerCase()===String(d.id).toLowerCase();rows.push('<div class="perm-row">'+'<span style="flex:1;min-width:160px;word-break:break-all">'+esc(d.id)+(v.mustChangePw?' <span class="badge-mustpw" title="Đã đặt lại, chờ người dùng đổi mật khẩu mới">⏳ Chờ đổi MK</span>':'')+'</span>'+'<select onchange="setPermMode(&#39;'+eid+'&#39;,this.value)" style="padding:4px;border:1px solid var(--line);border-radius:5px">'+opt('none','Chờ duyệt')+opt('pk','Phòng khám')+opt('tt','Từ thiện')+opt('both','Cả 2')+'</select>'+'<label style="font-size:12px"><input type="checkbox" '+(v.admin?'checked':'')+' onchange="setPermAdmin(&#39;'+eid+'&#39;,this.checked)"> QT</label>'+'<button class="btn-reset-pw" '+(me?'disabled title="Tài khoản của sếp — dùng nút Đổi mật khẩu"':'title="Đặt mật khẩu về chính email đăng nhập"')+' onclick="resetUserPw(&#39;'+eid+'&#39;,this)">🔑 Đặt lại MK</button>'+'<button class="mini-del" onclick="delPerm(&#39;'+eid+'&#39;)">×</button></div>');});document.getElementById('permList').innerHTML='<div style="font-size:12px;color:#5a6b80;margin-bottom:6px">Tài khoản đã đăng ký — chọn quyền cho từng người (Chờ duyệt = chưa vào được):</div>'+(rows.join('')||'<p style="color:#7a8aa0;font-size:13px">Chưa có tài khoản nào đăng ký.</p>');}).catch(function(){});}
 function savePerm(){if(!_db){toast('Chưa kết nối cloud');return;}var em=(document.getElementById('permEmail').value||'').trim().toLowerCase();if(!em){toast('Nhập email tài khoản');return;}var mode=document.getElementById('permMode').value;var admin=document.getElementById('permAdmin').checked;_db.collection('perms').doc(em).set({mode:mode,admin:admin,ts:Date.now()},{merge:true}).then(function(){toast('✅ Đã cấp quyền cho '+em);document.getElementById('permEmail').value='';document.getElementById('permAdmin').checked=false;renderPermList();}).catch(function(e){toast('Lỗi lưu quyền: '+((e&&e.code)||''));});}
 function setPermMode(em,mode){if(!_db)return;_db.collection('perms').doc(em).set({mode:mode},{merge:true}).then(function(){toast('Đã đổi quyền: '+em);}).catch(function(){});}
 function setPermAdmin(em,val){if(!_db)return;_db.collection('perms').doc(em).set({admin:!!val},{merge:true}).then(function(){toast('Đã đổi quản trị: '+em);}).catch(function(){});}
 function cloudRegister(){if(!_auth)return;var em=(document.getElementById('loginEmail').value||'').trim();var pw=document.getElementById('loginPass').value||'';var err=document.getElementById('loginErr');err.textContent='';if(!em||pw.length<6){err.textContent='Nhập email + mật khẩu (≥ 6 ký tự) rồi bấm Đăng ký';return;}var btn=document.getElementById('regBtn');btn.disabled=true;btn.textContent='Đang đăng ký…';_auth.createUserWithEmailAndPassword(em,pw).then(function(){if(_db)_db.collection('perms').doc(em.toLowerCase()).set({mode:'none',admin:false,ts:Date.now()},{merge:true}).catch(function(){});}).catch(function(e){err.textContent='Đăng ký lỗi: '+((e&&e.code==='auth/email-already-in-use')?'email đã có tài khoản — hãy Đăng nhập':((e&&e.code)||''));}).finally(function(){btn.disabled=false;btn.textContent='Đăng ký tài khoản mới';});}
+function resetUserPw(em,btn){
+  if(!(_auth&&_auth.currentUser)){toast('Chưa đăng nhập');return;}
+  em=String(em||'').trim().toLowerCase();
+  if(!confirm('Đặt lại mật khẩu cho tài khoản:\n'+em+'\n\n• Mật khẩu mới = chính email đăng nhập ở trên\n• Người này sẽ bị đăng xuất khỏi các máy đang mở\n• Lần đăng nhập tới bắt buộc phải đổi mật khẩu mới\n\nTiếp tục?'))return;
+  var old=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='Đang đặt lại…';}
+  var call;try{call=firebase.app().functions('asia-southeast1').httpsCallable('adminResetPassword');}catch(e){call=null;}
+  var done=function(){if(btn){btn.disabled=false;btn.textContent=old;}};
+  if(!call){done();resetPwFallback(em);return;}
+  call({email:em}).then(function(){
+    toast('✅ Đã đặt lại mật khẩu: '+em+' — mật khẩu tạm là chính email');
+    alert('Đã đặt lại mật khẩu.\n\nTài khoản: '+em+'\nMật khẩu tạm: '+em+'\n\nNgười dùng sẽ phải đổi mật khẩu mới ở lần đăng nhập tới.');
+    renderPermList();
+  }).catch(function(e){
+    var c=String((e&&e.code)||'').replace('functions/','');
+    var msg={'permission-denied':'Chỉ quản trị viên mới được đặt lại mật khẩu.','not-found':(e&&e.message&&e.message.indexOf('chưa có tài khoản')>=0)?'Email này chưa có tài khoản đăng nhập (mới chỉ được cấp quyền trước).':null,'failed-precondition':(e&&e.message)||'','invalid-argument':'Email không hợp lệ.','unauthenticated':'Phiên đăng nhập đã hết, hãy đăng nhập lại.'}[c];
+    if(msg){toast('⚠️ '+msg);return;}
+    // Chưa triển khai Cloud Function (hoặc lỗi máy chủ) → đề nghị gửi email đặt lại
+    resetPwFallback(em,c);
+  }).finally(done);
+}
+function resetPwFallback(em,code){
+  if(!confirm('Chưa đặt lại được mật khẩu trực tiếp'+(code?' ('+code+')':'')+'.\nCó thể chức năng máy chủ (Cloud Function) chưa được triển khai.\n\nGửi EMAIL đặt lại mật khẩu tới '+em+' thay thế không?\n(Người dùng bấm link trong email để tự đặt mật khẩu mới.)'))return;
+  _auth.sendPasswordResetEmail(em).then(function(){toast('📧 Đã gửi email đặt lại mật khẩu tới '+em);}).catch(function(e){toast('Lỗi gửi email: '+((e&&e.code)||''));});
+}
 function delPerm(em){if(confirm('Xóa quyền của '+em+'?\nTài khoản này sẽ về mặc định (vào được Cả 2).')){_db.collection('perms').doc(em).delete().then(function(){renderPermList();});}}
 const KHOS={pk:'🏥 Phòng khám',tt:'❤️ Khám từ thiện'};
 function khoCount(k){return drugs.filter(function(d){return (d.kho||'pk')===k;}).length;}
@@ -1885,15 +1918,27 @@ function checkAppUpdate(){
 function doAppUpdate(){location.replace(location.pathname+'?v='+encodeURIComponent(_newBuild||Date.now())+location.hash);}
 setTimeout(checkAppUpdate,3000);setInterval(checkAppUpdate,5*60*1000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)checkAppUpdate();});
-function openChangePw(){
+var _pwForced=false;
+function openChangePw(forced){
   if(!_auth||!_auth.currentUser)return;
+  _pwForced=(forced===true);
+  var em=_auth.currentUser.email||'';
   ['pwCur','pwNew','pwNew2'].forEach(function(id){document.getElementById(id).value='';});
   document.getElementById('pwErr').textContent='';
-  document.getElementById('pwSub').textContent=_auth.currentUser.email||'';
-  document.getElementById('pwOverlay').style.display='flex';
-  setTimeout(function(){document.getElementById('pwCur').focus();},50);
+  document.getElementById('pwSub').textContent=em;
+  var ov=document.getElementById('pwOverlay'),cur=document.getElementById('pwCur'),cb=document.getElementById('pwCancel');
+  ov.classList.toggle('forced',_pwForced);
+  // Bắt buộc đổi: mật khẩu hiện tại chính là email (vừa được đặt lại) → điền sẵn và ẩn đi
+  if(_pwForced){cur.value=em;cur.style.display='none';cb.textContent='Đăng xuất';var mo=document.getElementById('modeOverlay');if(mo)mo.style.display='none';}
+  else{cur.style.display='';cb.textContent='Hủy';}
+  ov.style.display='flex';
+  setTimeout(function(){document.getElementById(_pwForced?'pwNew':'pwCur').focus();},50);
 }
-function closeChangePw(){var o=document.getElementById('pwOverlay');if(o)o.style.display='none';}
+function closeChangePw(){
+  if(_pwForced&&_auth&&_auth.currentUser)return; // chưa đổi xong thì không cho đóng
+  _pwForced=false;var o=document.getElementById('pwOverlay');if(o){o.style.display='none';o.classList.remove('forced');}
+}
+function pwCancelClick(){if(_pwForced){if(_auth)_auth.signOut().then(function(){location.reload();});}else closeChangePw();}
 function doChangePw(){
   var u=_auth&&_auth.currentUser;if(!u)return;
   var cur=document.getElementById('pwCur').value||'',n1=document.getElementById('pwNew').value||'',n2=document.getElementById('pwNew2').value||'';
@@ -1901,13 +1946,20 @@ function doChangePw(){
   if(!cur){err.textContent='Vui lòng nhập mật khẩu hiện tại.';return;}
   if(n1.length<6){err.textContent='Mật khẩu mới phải có ít nhất 6 ký tự.';return;}
   if(n1!==n2){err.textContent='Hai lần nhập mật khẩu mới không khớp.';return;}
+  if(n1.trim().toLowerCase()===String(u.email||'').toLowerCase()){err.textContent='Mật khẩu mới không được trùng với email đăng nhập.';return;}
   if(n1===cur){err.textContent='Mật khẩu mới phải khác mật khẩu hiện tại.';return;}
   var btn=document.getElementById('pwSave');btn.disabled=true;btn.textContent='Đang lưu…';
   var cred=firebase.auth.EmailAuthProvider.credential(u.email,cur);
   u.reauthenticateWithCredential(cred).then(function(){return u.updatePassword(n1);}).then(function(){
-    closeChangePw();toast('✅ Đã đổi mật khẩu thành công');
+    var wasForced=_pwForced;
+    var clear=(_db&&wasForced)?_db.collection('perms').doc(String(u.email||'').toLowerCase()).set({mustChangePw:false,pwChangedAt:Date.now()},{merge:true}).catch(function(){}):Promise.resolve();
+    return clear.then(function(){
+      _pwForced=false;closeChangePw();toast('✅ Đã đổi mật khẩu thành công');
+      if(wasForced)showModePickerFiltered();
+    });
   }).catch(function(e){
     var c=(e&&e.code)||'';
+    if(_pwForced){var pc=document.getElementById('pwCur');if(pc&&/wrong-password|invalid-credential|invalid-login/.test(c)){pc.value='';pc.style.display='';}}
     var m={'auth/wrong-password':'Mật khẩu hiện tại không đúng.','auth/invalid-credential':'Mật khẩu hiện tại không đúng.','auth/invalid-login-credentials':'Mật khẩu hiện tại không đúng.','auth/weak-password':'Mật khẩu mới quá yếu (ít nhất 6 ký tự).','auth/too-many-requests':'Thử sai quá nhiều lần, vui lòng đợi vài phút.','auth/network-request-failed':'Lỗi mạng, vui lòng kiểm tra kết nối.','auth/requires-recent-login':'Phiên đăng nhập đã cũ, vui lòng đăng xuất rồi đăng nhập lại.'};
     err.textContent=m[c]||('Đổi mật khẩu thất bại: '+(c||'lỗi'));
   }).finally(function(){btn.disabled=false;btn.textContent='Lưu mật khẩu mới';});
