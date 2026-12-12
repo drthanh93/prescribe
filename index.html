@@ -240,6 +240,12 @@
   .sg-prev img{max-height:96px;max-width:92%;}
   .sg-pick{display:block;width:100%;padding:10px;border:1px solid #90caf9;background:#eef4ff;color:#0d47a1;border-radius:8px;font-weight:700;font-size:14px;cursor:pointer;margin-bottom:6px;}
   .sg-lbl{text-align:left;font-size:13px;font-weight:600;color:#33475b;margin-top:6px;}
+  .rx-view-banner{display:none;background:#fff8e1;border:1px solid #ffcc80;color:#7a4a00;border-radius:8px;padding:9px 13px;margin-bottom:12px;font-size:14px;line-height:1.5;}
+  #rxCard.rx-view .rx-view-banner{display:block;}
+  #rxCard.rx-view .add-row,#rxCard.rx-view .del-btn,#rxCard.rx-view #btnSaveRx,#rxCard.rx-view .note-btn{display:none!important;}
+  #rxCard.rx-view td.idx{pointer-events:none;cursor:default;}
+  #rxCard.rx-view input:disabled,#rxCard.rx-view select:disabled,#rxCard.rx-view textarea:disabled{background:#f7f9fc;color:#1a2433;opacity:1;-webkit-text-fill-color:#1a2433;}
+  #rxCard.rx-view .att-item.old .att-del{display:none;}
   .snav-btn.locked{opacity:.45;cursor:not-allowed;}
   .snav-btn.locked:hover{background:transparent;}
   .role-tag{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;}
@@ -524,7 +530,8 @@
   </div></div>
   <div id="viewStats" style="display:none"><div class="card"><div id="statsBody"></div></div></div>
   <div class="card" id="rxCard">
-    <button class="btn-sm" onclick="showTab('prescribe')" style="margin-bottom:8px">← Danh sách bệnh nhân</button>
+    <button class="btn-sm" id="rxBackBtn" onclick="rxBack()" style="margin-bottom:8px">← Danh sách bệnh nhân</button>
+    <div class="rx-view-banner" id="rxViewBanner"></div>
     <div class="pt-banner" id="ptBanner">
       <span>📁 Hồ sơ: <b id="bannerName"></b> <span id="bannerMeta"></span></span>
       <button onclick="viewProfile()">Xem hồ sơ</button>
@@ -595,7 +602,7 @@
     </div>
 
     <div class="footer-sign">
-      <div class="fs-left"><div class="date">Ngày <span id="dDay"></span> tháng <span id="dMonth"></span> năm <span id="dYear"></span></div><div class="rx-date-in" style="margin-top:8px;font-size:14px;color:#0d47a1;font-weight:600">📅 Ngày kê đơn: <input type="date" id="rxDateIn" onchange="onRxDateIn()" title="Bấm để chọn lại ngày kê đơn" style="font-size:14px;padding:4px 6px;border:1px solid #90caf9;border-radius:6px;color:#0d47a1"></div><button onclick="doPrint()" class="btn-print" style="display:block;margin-top:12px;font-size:16px;font-weight:700;padding:11px 34px;border:none;border-radius:10px;cursor:pointer">🖨️ IN TOA</button><button onclick="saveRx()" class="btn-new" style="display:block;margin-top:10px;font-size:18px;font-weight:800;padding:14px 34px;border-radius:10px;box-shadow:0 3px 10px rgba(21,101,192,.35)">💾 LƯU ĐƠN</button></div>
+      <div class="fs-left"><div class="date">Ngày <span id="dDay"></span> tháng <span id="dMonth"></span> năm <span id="dYear"></span></div><div class="rx-date-in" style="margin-top:8px;font-size:14px;color:#0d47a1;font-weight:600">📅 Ngày kê đơn: <input type="date" id="rxDateIn" onchange="onRxDateIn()" title="Bấm để chọn lại ngày kê đơn" style="font-size:14px;padding:4px 6px;border:1px solid #90caf9;border-radius:6px;color:#0d47a1"></div><button onclick="printCurrentRx()" id="btnPrintRx" class="btn-print" style="display:block;margin-top:12px;font-size:16px;font-weight:700;padding:11px 34px;border:none;border-radius:10px;cursor:pointer">🖨️ IN TOA</button><button onclick="saveRx()" id="btnSaveRx" class="btn-new" style="display:block;margin-top:10px;font-size:18px;font-weight:800;padding:14px 34px;border-radius:10px;box-shadow:0 3px 10px rgba(21,101,192,.35)">💾 LƯU ĐƠN</button></div>
       <div class="doc">
         <div class="role">Bác sĩ khám bệnh</div>
         <div class="space sig-box"><img id="sigImg" alt="Chữ ký" style="display:none"></div>
@@ -1042,6 +1049,31 @@ function delSig(){if(!confirm('Xoá chữ ký của tài khoản này?\nCác toa
   var ok=function(){renderSigUI();closeSigDlg();toast('Đã xoá chữ ký');};
   if(e==='local'||typeof _db==='undefined'||!_db){jset(LS_SIG,null);ok();return;}
   _db.collection('perms').doc(e).set({sig:'',docTitle:'',sigTs:Date.now()},{merge:true}).then(function(){delete _sigMap[e];ok();}).catch(function(x){toast('Lỗi xoá chữ ký: '+((x&&x.code)||''));});}
+/* ===== Mở lại toa từ hồ sơ bệnh nhân: CHỈ XEM, chỉ được tải thêm kết quả xét nghiệm ===== */
+var _rxView=null,_rxViewBypass=false,_attSaveT=null;
+function setRxReadonly(on){var card=document.getElementById('rxCard');if(!card)return;card.classList.toggle('rx-view',!!on);
+  card.querySelectorAll('input,textarea,select').forEach(function(el){if(el.id==='attInput')return;if(on){el.disabled=true;}else if(el.dataset.rv!=='1'){el.disabled=false;}});
+  var bk=document.getElementById('rxBackBtn');if(bk)bk.textContent=on?'← Hồ sơ bệnh nhân':'← Danh sách bệnh nhân';
+  if(!on&&typeof recalc==='function')recalc();}
+function exitRxView(){if(!_rxView)return;_rxView=null;clearTimeout(_attSaveT);setRxReadonly(false);var b=document.getElementById('rxViewBanner');if(b)b.innerHTML='';}
+function viewRx(id,pid){var rx=rxAll.find(function(x){return x.id===id;});if(!rx)return;
+  exitRxView();_rxViewBypass=true;var ok=_rxPrintOK;_rxPrintOK=true;try{loadRx(id);}finally{_rxPrintOK=ok;_rxViewBypass=false;}
+  _rxView={id:id,pid:pid||rx.patientId||null,base:Infinity,ready:false};
+  setRxReadonly(true);_tab='patients';document.querySelectorAll('#sideNav .snav-btn').forEach(function(x){x.classList.toggle('active',x.dataset.tab==='patients');});
+  document.querySelectorAll('#rxBody .drugnote').forEach(function(n){if(n.value.trim())n.style.display='';});
+  var b=document.getElementById('rxViewBanner');if(b)b.innerHTML='👁️ <b>Đang xem toa đã kê ngày '+esc(fmtDate(rx.date))+'</b> — chỉ xem, không sửa được.<br>📎 Có thể <b>tải thêm kết quả xét nghiệm</b> để theo dõi (tự lưu vào toa này).';
+  idbGet(id).then(function(f){if(!_rxView||_rxView.id!==id)return;curAtt=f||[];_rxView.base=curAtt.length;_rxView.ready=true;renderAtt();}).catch(function(){if(_rxView&&_rxView.id===id){curAtt=[];_rxView.base=0;_rxView.ready=true;renderAtt();}});
+  window.scrollTo(0,0);}
+function persistViewAtt(){clearTimeout(_attSaveT);_attSaveT=setTimeout(function(){if(!_rxView)return;var rx=rxAll.find(function(x){return x.id===_rxView.id;});if(!rx)return;
+  idbPut(rx.id,curAtt.slice()).catch(function(){});rx.attN=curAtt.length;saveRxAll();toast('📎 Đã lưu kết quả xét nghiệm vào toa ngày '+fmtDate(rx.date));},400);}
+function rxBack(){if(_rxView){var pid=_rxView.pid;exitRxView();showTab('patients');if(pid&&typeof openPatientDetail==='function')openPatientDetail(pid);return;}showTab('prescribe');}
+function printCurrentRx(){if(_rxView){printSavedRx(_rxView.id);return;}doPrint();}
+(function(){
+  // Rời chế độ xem khi bắt đầu kê/sửa toa khác
+  ['newRx','loadRx','copyRx','prescribeRec','reexam','newRxFor'].forEach(function(n){var f=window[n];if(typeof f!=='function')return;window[n]=function(){if(!_rxViewBypass)exitRxView();return f.apply(this,arguments);};});
+  ['saveRx','applyProto','addRow'].forEach(function(n){var f=window[n];if(typeof f!=='function')return;window[n]=function(){if(_rxView){toast('👁️ Toa đã kê — chỉ xem, không sửa được');return;}return f.apply(this,arguments);};});
+  var st=window.showTab;window.showTab=function(){exitRxView();return st.apply(this,arguments);};
+})();
 /* ===== Phân công: Điều dưỡng không được kê đơn ===== */
 function isNurse(){return !!(_perm&&_perm.role==='dd');}
 function denyRx(){toast('🔒 Tài khoản Điều dưỡng không có quyền kê đơn — liên hệ bác sĩ.');}
@@ -1528,10 +1560,10 @@ function idbGet(id){return idbGetLocal(id).then(function(local){if(!(CLOUD&&_db)
   return out;}).catch(function(){return local;});});}
 function idbDelLocal(id){return attDB().then(db=>new Promise(res=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').delete(id);tx.oncomplete=res;tx.onerror=res;})).catch(()=>{});}
 function idbDel(id){if(CLOUD&&_db){_db.collection('att').doc(id).get().then(function(sn){if(sn&&sn.exists){(((sn.data()||{}).files)||[]).forEach(function(a){if(a.key)fsDelChunks(a);if(a.path)stDelPath(a.path);});}_db.collection('att').doc(id).delete().catch(function(){});}).catch(function(){});}return idbDelLocal(id);}
-function onAttPick(inp){[...inp.files].forEach(f=>{const r=new FileReader();r.onload=()=>{curAtt.push({name:f.name,type:f.type||'',data:r.result});renderAtt();};r.readAsDataURL(f);});inp.value='';}
-function renderAtt(){const box=$('attList');if(!box)return;box.innerHTML=curAtt.map((a,i)=>{const isImg=(a.type||'').startsWith('image/');const thumb=isImg?`<img src="${a.data}" class="att-thumb">`:`<div class="att-thumb">📄 PDF</div>`;return `<div class="att-item"><a href="#" onclick="openAtt(${i});return false;" title="Xem">${thumb}</a><div class="att-name" title="${esc(a.name)}">${esc(a.name)}</div><button class="att-del" onclick="delAtt(${i})" title="Xóa">×</button></div>`;}).join('');}
+function onAttPick(inp){if(_rxView&&!_rxView.ready){toast('Đang tải file đính kèm của toa, thử lại sau giây lát');inp.value='';return;}[...inp.files].forEach(f=>{const r=new FileReader();r.onload=()=>{curAtt.push({name:f.name,type:f.type||'',data:r.result});renderAtt();if(_rxView)persistViewAtt();};r.readAsDataURL(f);});inp.value='';}
+function renderAtt(){const box=$('attList');if(!box)return;box.innerHTML=curAtt.map((a,i)=>{const isImg=(a.type||'').startsWith('image/');const thumb=isImg?`<img src="${a.data}" class="att-thumb">`:`<div class="att-thumb">📄 PDF</div>`;return `<div class="att-item${(_rxView&&i<_rxView.base)?' old':''}"><a href="#" onclick="openAtt(${i});return false;" title="Xem">${thumb}</a><div class="att-name" title="${esc(a.name)}">${esc(a.name)}</div><button class="att-del" onclick="delAtt(${i})" title="Xóa">×</button></div>`;}).join('');}
 function openAtt(i){const a=curAtt[i];if(!a)return;try{const arr=a.data.split(',');const mime=(arr[0].match(/:(.*?);/)||[])[1]||a.type||'application/octet-stream';const bin=atob(arr[1]);const u8=new Uint8Array(bin.length);for(let j=0;j<bin.length;j++)u8[j]=bin.charCodeAt(j);const url=URL.createObjectURL(new Blob([u8],{type:mime}));window.open(url,'_blank');}catch(e){const w=window.open();if(w)w.location=a.data;}}
-function delAtt(i){curAtt.splice(i,1);renderAtt();}
+function delAtt(i){if(_rxView&&i<_rxView.base)return;curAtt.splice(i,1);renderAtt();if(_rxView)persistViewAtt();}
 function idbAll(){return attDB().then(db=>new Promise(res=>{const tx=db.transaction('files','readonly');const rq=tx.objectStore('files').getAll();rq.onsuccess=()=>res(rq.result||[]);rq.onerror=()=>res([]);})).catch(()=>[]);}
 function exportData(){Promise.all([idbAll(),apAll()]).then(([att,_ap])=>{const data={app:'toa-thuoc',v:1,date:new Date().toISOString(),drugs:jget(LS_DRUGS,[]),patients:jget(LS_PATIENTS,[]),rx:jget(LS_SAVED,[]),att:att,protocols:protocols,approach:_ap,ap_topics:jget(LS_APTOP,[])};const blob=new Blob([JSON.stringify(data)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='Sao luu toa thuoc '+todayISO()+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},800);toast('Đã xuất file sao lưu (gồm cả file xét nghiệm)');});}
 function importData(inp){const f=inp.files[0];if(!f)return;if(!confirm('Nhập dữ liệu từ file sao lưu? Toàn bộ dữ liệu hiện tại trên máy này sẽ bị thay thế.')){inp.value='';return;}const r=new FileReader();r.onload=async()=>{try{const d=JSON.parse(r.result);if(d.app!=='toa-thuoc')throw 0;if(d.drugs)jset(LS_DRUGS,d.drugs);if(d.patients)jset(LS_PATIENTS,d.patients);if(d.rx)jset(LS_SAVED,d.rx);jset('rx_dav_merged',true);jset('rx_dav_cleaned',true);jset('rx_add_gocong',true);if(Array.isArray(d.att)){for(const a of d.att){try{await idbPut(a.id,a.files);}catch(e){}}}if(Array.isArray(d.protocols))jset('rx_protocols_v1',d.protocols);if(Array.isArray(d.approach)){for(const a of d.approach){try{await apPut(a);}catch(e){}}}if(Array.isArray(d.ap_topics))jset('rx_ap_topics_v1',d.ap_topics);alert('Đã nhập xong dữ liệu. Trang sẽ tải lại.');if(CLOUD&&typeof cloudPushData==='function'){cloudPushData({drugs:d.drugs,patients:d.patients,prescriptions:d.rx,protocols:d.protocols,approachTopics:d.ap_topics}).finally(()=>location.reload());}else{location.reload();}}catch(e){alert('File sao lưu không hợp lệ.');}};r.readAsText(f);inp.value='';}
@@ -1844,7 +1876,7 @@ function openPatientDetail(pid){
         <div><b>${fmtDate(rx.date)}</b> <span class="meta">· ${esc(rx.dx||'(không ghi chẩn đoán)')} · ${fmt(total)}</span>
           ${rx.follow?' · 📅 hẹn '+fmtDate(rx.follow):''}${rx.attN?' · 📎 '+rx.attN+' file':''}</div>
         <div>
-          <button class="btn-sm btn-open" onclick="loadRx('${rx.id}')">Mở / In lại</button>
+          <button class="btn-sm btn-open" onclick="viewRx('${rx.id}','${pid}')">📂 Mở lại toa</button>
           <button class="btn-sm btn-copy" onclick="copyRx('${rx.id}')">Sao chép</button>
           <button class="btn-sm btn-print" onclick="printRxHist('${rx.id}','${pid}')">🖨️ In toa</button>
           <button class="btn-sm btn-del" onclick="delRx('${rx.id}')">Xóa</button>
@@ -1930,7 +1962,7 @@ document.querySelectorAll('.overlay').forEach(o=>o.addEventListener('click',e=>{
 /* _pvData: toa đã lưu đang được in trực tiếp (không nạp vào form kê đơn) */
 var _pvData=null;
 function buildPrintView(){
-  const D=_pvData;
+  const D=_pvData||(_rxView?rxAll.find(r=>r.id===_rxView.id)||null:null);
   const F={ptName:'name',ptYear:'year',ptSex:'sex',ptAddr:'addr',ptDx:'dx',rxNote:'note',rxFollow:'follow'};
   const g=id=>D?String(D[F[id]]||'').trim():($(id).value||'').trim();
   const rows=D?(D.items||[]).filter(it=>it&&it.name):[...document.querySelectorAll('#rxBody tr')].map(tr=>{
