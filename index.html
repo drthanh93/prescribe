@@ -224,6 +224,10 @@
   .perm-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #eef2f7;font-size:13px;}
   .btn-reset-pw{background:#fff4d6;color:#8a5a00;border:1px solid #f0c36d;border-radius:5px;padding:4px 8px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;}
   .btn-reset-pw:disabled{opacity:.5;cursor:default;}
+  .snav-btn.locked{opacity:.45;cursor:not-allowed;}
+  .snav-btn.locked:hover{background:transparent;}
+  .role-tag{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;}
+  .role-tag.bs{background:#e3f2fd;color:#0d47a1;} .role-tag.dd{background:#fce4ec;color:#ad1457;}
   .badge-mustpw{background:#fff3e0;color:#b26a00;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;white-space:nowrap;}
   .kho-bar{margin:2px 0 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
   .kho-lbl{font-weight:600;color:#5a6b80;font-size:14px;}
@@ -400,7 +404,7 @@
 
 <div class="topbar">
   <h1>💊 Phần mềm kê toa thuốc</h1>
-  <span id="userInfo" style="display:none;font-size:13px;font-weight:600;color:#0d47a1;background:#e3f0ff;padding:6px 12px;border-radius:8px;">👤 <span id="userEmail"></span></span>
+  <span id="userInfo" style="display:none;font-size:13px;font-weight:600;color:#0d47a1;background:#e3f0ff;padding:6px 12px;border-radius:8px;">👤 <span id="userEmail"></span><span id="userRole"></span></span>
   <button id="cloudBtn" onclick="cloudLogout()" class="ghost" style="background:#ffdede;color:#c62828;border:1px solid #ef9a9a;font-weight:700;">🔓 Đăng xuất</button>
   <button id="pwBtn" onclick="openChangePw()" class="ghost" style="background:#fff4d6;color:#8a5a00;border:1px solid #f0c36d;font-weight:700;">🔑 Đổi mật khẩu</button>
   <button onclick="openProto()" class="ghost" style="margin-left:auto">🧩 Phác đồ</button>
@@ -413,7 +417,7 @@
 
 <div id="sideNav">
   <button class="snav-btn active" data-tab="reception" onclick="showTab('reception')">📋<br>Tiếp nhận</button>
-  <button class="snav-btn" data-tab="prescribe" onclick="showTab('prescribe')">💊<br>Kê đơn</button>
+  <button class="snav-btn" id="navPrescribe" data-tab="prescribe" onclick="showTab('prescribe')">💊<br>Kê đơn</button>
   <button class="snav-btn" data-tab="dispense" onclick="showTab('dispense')">📦<br>Phát thuốc</button>
   <button class="snav-btn" data-tab="patients" onclick="showTab('patients')">👥<br>Bệnh nhân</button>
   <button class="snav-btn" data-tab="drugs" onclick="showTab('drugs')">📋<br>Danh mục thuốc</button>
@@ -593,13 +597,17 @@
     <button class="close" onclick="closeModal('adminOverlay')">&times;</button>
     <button class="btn-sm" onclick="backToModePicker()" style="margin-bottom:8px">← Quay lại chọn chế độ</button>
     <h3>👤 Quản lý quyền tài khoản</h3>
-    <p style="font-size:13px;color:#5a6b80;margin:2px 0 12px">Người dùng tự bấm <b>"Đăng ký tài khoản mới"</b> ở màn đăng nhập. Sau đó họ hiện trong danh sách dưới đây (trạng thái <b>Chờ duyệt</b>) — sếp chọn quyền cho từng người. (Có thể nhập trước email + quyền ở ô bên dưới nếu muốn cấp sẵn.)<br>🔑 <b>Đặt lại MK</b>: mật khẩu của người đó trở về <b>chính email đăng nhập</b>; lần đăng nhập tới họ bắt buộc phải đổi mật khẩu mới.</p>
+    <p style="font-size:13px;color:#5a6b80;margin:2px 0 12px">Người dùng tự bấm <b>"Đăng ký tài khoản mới"</b> ở màn đăng nhập. Sau đó họ hiện trong danh sách dưới đây (trạng thái <b>Chờ duyệt</b>) — sếp chọn quyền cho từng người. (Có thể nhập trước email + quyền ở ô bên dưới nếu muốn cấp sẵn.)<br>🩺 <b>Phân công</b>: <b>Bác sĩ</b> dùng đầy đủ chức năng; <b>Điều dưỡng</b> bị khoá chức năng kê đơn (vẫn tiếp nhận, phát thuốc, in đơn, xem hồ sơ).<br>🔑 <b>Đặt lại MK</b>: mật khẩu của người đó trở về <b>chính email đăng nhập</b>; lần đăng nhập tới họ bắt buộc phải đổi mật khẩu mới.</p>
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
       <input id="permEmail" placeholder="email tài khoản (cấp trước, tùy chọn)" style="flex:1;min-width:180px;padding:8px;border:1px solid var(--line);border-radius:6px">
       <select id="permMode" style="padding:8px;border:1px solid var(--line);border-radius:6px">
         <option value="pk">Chỉ Phòng khám</option>
         <option value="tt">Chỉ Từ thiện</option>
         <option value="both">Cả 2</option>
+      </select>
+      <select id="permRole" style="padding:8px;border:1px solid var(--line);border-radius:6px">
+        <option value="bs">🩺 Bác sĩ</option>
+        <option value="dd">💉 Điều dưỡng</option>
       </select>
       <label style="font-size:13px"><input type="checkbox" id="permAdmin"> Quản trị</label>
       <button class="btn-sm btn-new" onclick="savePerm()">Lưu</button>
@@ -929,15 +937,35 @@ function showModePicker(){var mo=document.getElementById('modeOverlay');if(mo)mo
 function setMode(m){if(_perm&&_perm.mode&&_perm.mode!=='both'&&_perm.mode!==m){toast('Tài khoản không có quyền vào chế độ này');return;}curMode=m;jset('rx_curmode',m);curKho=m;jset('rx_curkho',m);var mo=document.getElementById('modeOverlay');if(mo)mo.style.display='none';if(typeof buildIndex==='function')buildIndex();renderKhoBars();try{if(typeof renderPatientList==='function')renderPatientList();}catch(e){}try{if(typeof showTab==='function')showTab('reception');}catch(e){}var msb=document.getElementById('modeSwitchBtn');if(msb)msb.style.display=(_perm&&(_perm.mode==='both'||_perm.admin))?'':'none';toast(MODES[m]);}
 function updateAdminBtn(){var b=document.getElementById('adminBtn');if(b)b.style.display=(_perm&&_perm.admin)?'':'none';}
 function showModePickerFiltered(){var allowed=(_perm&&_perm.mode)?_perm.mode:'both';var pk=document.querySelector('#modeOverlay .mode-btn.pk');var tt=document.querySelector('#modeOverlay .mode-btn.tt');var msg=document.getElementById('modeMsg');var mo=document.getElementById('modeOverlay');var ab=document.getElementById('modeAdminBtn');if(ab)ab.style.display=(_perm&&_perm.admin&&allowed!=='none')?'':'none';if(allowed==='none'){if(pk)pk.style.display='none';if(tt)tt.style.display='none';if(msg)msg.innerHTML='⏳ Tài khoản chưa được cấp quyền.<br>Vui lòng liên hệ quản trị để được cấp chế độ, rồi đăng nhập lại.<br><button class="kho-tab" style="margin-top:12px" onclick="cloudLogout()">Đăng xuất</button>';if(mo)mo.style.display='flex';return;}if(msg)msg.innerHTML='';if(pk)pk.style.display=(allowed==='tt')?'none':'';if(tt)tt.style.display=(allowed==='pk')?'none':'';if(allowed==='pk'){setMode('pk');return;}if(allowed==='tt'){setMode('tt');return;}if(mo)mo.style.display='flex';}
-function loadPermsAndPick(){if(!(CLOUD&&_db&&_auth)){_perm={mode:'both',admin:false};showModePickerFiltered();return;}_db.collection('perms').get().then(function(snap){var map={};var anyAdmin=false;snap.forEach(function(d){var v=d.data()||{};map[d.id]=v;if(v.admin)anyAdmin=true;});var email=((_auth.currentUser&&_auth.currentUser.email)||'').toLowerCase();var p=map[email];if(!anyAdmin){_perm={mode:'both',admin:true};}else if(p){_perm={mode:p.mode||'both',admin:!!p.admin};}else{_perm={mode:'none',admin:false};}updateAdminBtn();if(p&&p.mustChangePw){openChangePw(true);return;}showModePickerFiltered();}).catch(function(){_perm={mode:'both',admin:false};updateAdminBtn();showModePickerFiltered();});}
+function loadPermsAndPick(){if(!(CLOUD&&_db&&_auth)){_perm={mode:'both',admin:false};showModePickerFiltered();return;}_db.collection('perms').get().then(function(snap){var map={};var anyAdmin=false;snap.forEach(function(d){var v=d.data()||{};map[d.id]=v;if(v.admin)anyAdmin=true;});var email=((_auth.currentUser&&_auth.currentUser.email)||'').toLowerCase();var p=map[email];if(!anyAdmin){_perm={mode:'both',admin:true,role:'bs'};}else if(p){_perm={mode:p.mode||'both',admin:!!p.admin,role:(p.role==='dd'?'dd':'bs')};}else{_perm={mode:'none',admin:false,role:'dd'};}updateAdminBtn();applyRoleUI();if(p&&p.mustChangePw){openChangePw(true);return;}showModePickerFiltered();}).catch(function(){_perm={mode:'both',admin:false};updateAdminBtn();showModePickerFiltered();});}
 function openAdmin(){show('adminOverlay');renderPermList();}
 function openAdminFromMode(){var mo=document.getElementById('modeOverlay');if(mo)mo.style.display='none';openAdmin();}
 function backToModePicker(){closeModal('adminOverlay');showModePickerFiltered();}
-function renderPermList(){if(!_db)return;_db.collection('perms').get().then(function(snap){var rows=[];snap.forEach(function(d){var v=d.data()||{};var eid=String(d.id).replace(/'/g,'');function opt(val,lab){return '<option value="'+val+'"'+(((v.mode||'none')===val)?' selected':'')+'>'+lab+'</option>';}var me=((_auth&&_auth.currentUser&&_auth.currentUser.email)||'').toLowerCase()===String(d.id).toLowerCase();rows.push('<div class="perm-row">'+'<span style="flex:1;min-width:160px;word-break:break-all">'+esc(d.id)+(v.mustChangePw?' <span class="badge-mustpw" title="Đã đặt lại, chờ người dùng đổi mật khẩu mới">⏳ Chờ đổi MK</span>':'')+'</span>'+'<select onchange="setPermMode(&#39;'+eid+'&#39;,this.value)" style="padding:4px;border:1px solid var(--line);border-radius:5px">'+opt('none','Chờ duyệt')+opt('pk','Phòng khám')+opt('tt','Từ thiện')+opt('both','Cả 2')+'</select>'+'<label style="font-size:12px"><input type="checkbox" '+(v.admin?'checked':'')+' onchange="setPermAdmin(&#39;'+eid+'&#39;,this.checked)"> QT</label>'+'<button class="btn-reset-pw" '+(me?'disabled title="Tài khoản của sếp — dùng nút Đổi mật khẩu"':'title="Đặt mật khẩu về chính email đăng nhập"')+' onclick="resetUserPw(&#39;'+eid+'&#39;,this)">🔑 Đặt lại MK</button>'+'<button class="mini-del" onclick="delPerm(&#39;'+eid+'&#39;)">×</button></div>');});document.getElementById('permList').innerHTML='<div style="font-size:12px;color:#5a6b80;margin-bottom:6px">Tài khoản đã đăng ký — chọn quyền cho từng người (Chờ duyệt = chưa vào được):</div>'+(rows.join('')||'<p style="color:#7a8aa0;font-size:13px">Chưa có tài khoản nào đăng ký.</p>');}).catch(function(){});}
-function savePerm(){if(!_db){toast('Chưa kết nối cloud');return;}var em=(document.getElementById('permEmail').value||'').trim().toLowerCase();if(!em){toast('Nhập email tài khoản');return;}var mode=document.getElementById('permMode').value;var admin=document.getElementById('permAdmin').checked;_db.collection('perms').doc(em).set({mode:mode,admin:admin,ts:Date.now()},{merge:true}).then(function(){toast('✅ Đã cấp quyền cho '+em);document.getElementById('permEmail').value='';document.getElementById('permAdmin').checked=false;renderPermList();}).catch(function(e){toast('Lỗi lưu quyền: '+((e&&e.code)||''));});}
+function renderPermList(){if(!_db)return;_db.collection('perms').get().then(function(snap){var rows=[];snap.forEach(function(d){var v=d.data()||{};var eid=String(d.id).replace(/'/g,'');function opt(val,lab){return '<option value="'+val+'"'+(((v.mode||'none')===val)?' selected':'')+'>'+lab+'</option>';}var me=((_auth&&_auth.currentUser&&_auth.currentUser.email)||'').toLowerCase()===String(d.id).toLowerCase();rows.push('<div class="perm-row">'+'<span style="flex:1;min-width:160px;word-break:break-all">'+esc(d.id)+(v.mustChangePw?' <span class="badge-mustpw" title="Đã đặt lại, chờ người dùng đổi mật khẩu mới">⏳ Chờ đổi MK</span>':'')+'</span>'+'<select onchange="setPermMode(&#39;'+eid+'&#39;,this.value)" style="padding:4px;border:1px solid var(--line);border-radius:5px">'+opt('none','Chờ duyệt')+opt('pk','Phòng khám')+opt('tt','Từ thiện')+opt('both','Cả 2')+'</select>'+'<select title="Phân công" onchange="setPermRole(&#39;'+eid+'&#39;,this.value)" style="padding:4px;border:1px solid var(--line);border-radius:5px"><option value="bs"'+((v.role||'bs')==='bs'?' selected':'')+'>🩺 Bác sĩ</option><option value="dd"'+(v.role==='dd'?' selected':'')+'>💉 Điều dưỡng</option></select>'+'<label style="font-size:12px"><input type="checkbox" '+(v.admin?'checked':'')+' onchange="setPermAdmin(&#39;'+eid+'&#39;,this.checked)"> QT</label>'+'<button class="btn-reset-pw" '+(me?'disabled title="Tài khoản của sếp — dùng nút Đổi mật khẩu"':'title="Đặt mật khẩu về chính email đăng nhập"')+' onclick="resetUserPw(&#39;'+eid+'&#39;,this)">🔑 Đặt lại MK</button>'+'<button class="mini-del" onclick="delPerm(&#39;'+eid+'&#39;)">×</button></div>');});document.getElementById('permList').innerHTML='<div style="font-size:12px;color:#5a6b80;margin-bottom:6px">Tài khoản đã đăng ký — chọn quyền cho từng người (Chờ duyệt = chưa vào được):</div>'+(rows.join('')||'<p style="color:#7a8aa0;font-size:13px">Chưa có tài khoản nào đăng ký.</p>');}).catch(function(){});}
+function savePerm(){if(!_db){toast('Chưa kết nối cloud');return;}var em=(document.getElementById('permEmail').value||'').trim().toLowerCase();if(!em){toast('Nhập email tài khoản');return;}var mode=document.getElementById('permMode').value;var admin=document.getElementById('permAdmin').checked;var role=(document.getElementById('permRole')||{}).value||'bs';_db.collection('perms').doc(em).set({mode:mode,role:role,admin:admin,ts:Date.now()},{merge:true}).then(function(){toast('✅ Đã cấp quyền cho '+em);document.getElementById('permEmail').value='';document.getElementById('permAdmin').checked=false;renderPermList();}).catch(function(e){toast('Lỗi lưu quyền: '+((e&&e.code)||''));});}
 function setPermMode(em,mode){if(!_db)return;_db.collection('perms').doc(em).set({mode:mode},{merge:true}).then(function(){toast('Đã đổi quyền: '+em);}).catch(function(){});}
+function setPermRole(em,role){if(!_db)return;_db.collection('perms').doc(em).set({role:role},{merge:true}).then(function(){toast('Đã phân công '+em+': '+(role==='dd'?'Điều dưỡng':'Bác sĩ'));}).catch(function(e){toast('Lỗi lưu phân công: '+((e&&e.code)||''));});}
 function setPermAdmin(em,val){if(!_db)return;_db.collection('perms').doc(em).set({admin:!!val},{merge:true}).then(function(){toast('Đã đổi quản trị: '+em);}).catch(function(){});}
-function cloudRegister(){if(!_auth)return;var em=(document.getElementById('loginEmail').value||'').trim();var pw=document.getElementById('loginPass').value||'';var err=document.getElementById('loginErr');err.textContent='';if(!em||pw.length<6){err.textContent='Nhập email + mật khẩu (≥ 6 ký tự) rồi bấm Đăng ký';return;}var btn=document.getElementById('regBtn');btn.disabled=true;btn.textContent='Đang đăng ký…';_auth.createUserWithEmailAndPassword(em,pw).then(function(){if(_db)_db.collection('perms').doc(em.toLowerCase()).set({mode:'none',admin:false,ts:Date.now()},{merge:true}).catch(function(){});}).catch(function(e){err.textContent='Đăng ký lỗi: '+((e&&e.code==='auth/email-already-in-use')?'email đã có tài khoản — hãy Đăng nhập':((e&&e.code)||''));}).finally(function(){btn.disabled=false;btn.textContent='Đăng ký tài khoản mới';});}
+function cloudRegister(){if(!_auth)return;var em=(document.getElementById('loginEmail').value||'').trim();var pw=document.getElementById('loginPass').value||'';var err=document.getElementById('loginErr');err.textContent='';if(!em||pw.length<6){err.textContent='Nhập email + mật khẩu (≥ 6 ký tự) rồi bấm Đăng ký';return;}var btn=document.getElementById('regBtn');btn.disabled=true;btn.textContent='Đang đăng ký…';_auth.createUserWithEmailAndPassword(em,pw).then(function(){if(_db)_db.collection('perms').doc(em.toLowerCase()).set({mode:'none',role:'dd',admin:false,ts:Date.now()},{merge:true}).catch(function(){});}).catch(function(e){err.textContent='Đăng ký lỗi: '+((e&&e.code==='auth/email-already-in-use')?'email đã có tài khoản — hãy Đăng nhập':((e&&e.code)||''));}).finally(function(){btn.disabled=false;btn.textContent='Đăng ký tài khoản mới';});}
+/* ===== Phân công: Điều dưỡng không được kê đơn ===== */
+function isNurse(){return !!(_perm&&_perm.role==='dd');}
+function denyRx(){toast('🔒 Tài khoản Điều dưỡng không có quyền kê đơn — liên hệ bác sĩ.');}
+function applyRoleUI(){
+  var n=isNurse(),b=document.getElementById('navPrescribe');
+  if(b){b.classList.toggle('locked',n);b.innerHTML=n?'🔒<br>Kê đơn':'💊<br>Kê đơn';b.title=n?'Điều dưỡng không có quyền kê đơn':'';}
+  var ur=document.getElementById('userRole');
+  if(ur)ur.innerHTML=_perm&&_perm.role?('<span class="role-tag '+(n?'dd':'bs')+'">'+(n?'💉 Điều dưỡng':'🩺 Bác sĩ')+'</span>'):'';
+  var rc=document.getElementById('rxCard');
+  if(n&&(_tab==='prescribe'||(rc&&rc.style.display!=='none'))&&typeof showTab==='function')showTab('reception');
+}
+var _rxPrintOK=false;
+(function(){
+  function guard(name){var f=window[name];if(typeof f!=='function')return;window[name]=function(){if(isNurse()&&!_rxPrintOK){denyRx();return;}return f.apply(this,arguments);};}
+  ['prescribeRec','newRx','newRxFor','reexam','copyRx','loadRx','applyProto','saveRx','saveProtoFromForm','delRx'].forEach(guard);
+  var st=window.showTab;window.showTab=function(t){if(t==='prescribe'&&isNurse()){denyRx();return;}return st.apply(this,arguments);};
+  // In đơn từ tab Phát thuốc vẫn được phép (chỉ nạp đơn để in, không mở form kê)
+  var pr=window.printRec;if(typeof pr==='function')window.printRec=function(){_rxPrintOK=true;try{return pr.apply(this,arguments);}finally{_rxPrintOK=false;}};
+})();
 function resetUserPw(em,btn){
   if(!(_auth&&_auth.currentUser)){toast('Chưa đăng nhập');return;}
   em=String(em||'').trim().toLowerCase();
