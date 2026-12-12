@@ -157,6 +157,7 @@
   .btn-copy{background:var(--amber);color:#5a3e00;}
   .btn-new{background:var(--green);color:#fff;}
   .btn-del{background:var(--red);color:#fff;}
+  .btn-print{background:#455a64;color:#fff;}
   .btn-back{background:#eceff1;color:#37474f;}
   .rx-hist{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px;}
   .rx-hist .head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;}
@@ -1373,6 +1374,8 @@ function prescribeRec(id){var r=receptions.find(function(x){return x.id===id;});
 function renderDispense(){var box=$('dispBody');if(!box)return;var fe=$('dispFrom'),te=$('dispTo'),t=todayISO();if(fe&&!fe.value)fe.value=t;if(te&&!te.value)te.value=t;var from=fe?fe.value:t,to=te?te.value:t;var qEl=$('dispSearch');var q=((qEl&&qEl.value)||'').trim().toLowerCase();var list=receptions.filter(function(r){return (r.mode||'pk')===curMode&&r.rxId&&(r.date||'').slice(0,10)>=from&&(r.date||'').slice(0,10)<=to;}).filter(function(r){return !q||((r.name||'').toLowerCase().indexOf(q)>=0)||((r.phone||'').indexOf(q)>=0);}).sort(function(a,b){var da=(a.date||''),db=(b.date||'');if(da!==db)return db.localeCompare(da);return recTs(b)-recTs(a);});box.innerHTML=list.map(function(r,i){var st=(r.dispensed?'<span style="color:#2e7d32;font-weight:700">✅ Đã phát thuốc</span>':'<span style="color:#c62828;font-weight:600">⏳ Chưa nhận thuốc</span>')+'<div style="margin-top:4px;font-size:12px;color:#5a6b80">Ngày khám: '+esc(fmtDate((r.date||'').slice(0,10)))+'</div>';var _rxd=rxAll.find(function(x){return x.id===r.rxId;});var _tien=_rxd?rxMoney(_rxd):0;var btn=r.dispensed?('<span style="opacity:.45;font-weight:700;color:#33475b">'+fmt(_tien)+'</span>'):('<button class="btn-sm btn-new" style="font-weight:700" title="Bấm để phát thuốc" onclick="dispenseRec(\''+r.id+'\')">'+fmt(_tien)+'</button>');return '<tr>'+'<td style="text-align:center">'+(i+1)+'</td>'+'<td><b>'+esc((r.name||'(chưa tên)').toUpperCase())+'</b></td>'+'<td>'+esc(r.year||'')+'</td>'+'<td>'+esc(r.phone||'')+'</td>'+'<td>'+esc(r.addr||'')+'</td>'+'<td>'+st+'</td>'+'<td><button class="btn-sm btn-open" onclick="printRec(\''+r.id+'\')">🖨️ Xem</button></td>'+'<td>'+btn+'</td>'+'<td><button class="btn-sm btn-del" onclick="dispDelRec(\''+r.id+'\')" title="Bỏ bệnh nhân">🗑️</button></td></tr>';}).join('')||'<tr><td colspan="9" style="text-align:center;color:#7a8aa0;padding:16px">Chưa có bệnh nhân được kê đơn.</td></tr>';}
 function dispDelRec(id){var r=receptions.find(function(x){return x.id===id;});if(!r)return;if(!confirm('Bỏ bệnh nhân "'+(r.name||'(chưa tên)')+'" khỏi danh sách phát thuốc?'))return;receptions=receptions.filter(function(x){return x.id!==id;});saveReceptions();renderDispense();toast('Đã bỏ '+(r.name||''));}
 function dispenseRec(id){var r=receptions.find(function(x){return x.id===id;});if(!r)return;r.dispensed=true;r.dispTs=Date.now();if(r.rxId){var rx=rxAll.find(function(x){return x.id===r.rxId;});if(rx){rx.dispensed=true;var p=patients.find(function(x){return x.id===rx.patientId;});if(!p){p={id:rx.patientId||('P'+Date.now()),name:rx.name||r.name||'',year:rx.year||r.year||'',sex:rx.sex||r.sex||'Nam',addr:rx.addr||r.addr||'',phone:rx.phone||r.phone||'',note:'',nextVisit:rx.follow||'',mode:(r.mode||curMode)};rx.patientId=p.id;patients.push(p);}else{if(rx.sex)p.sex=rx.sex;if(rx.addr)p.addr=rx.addr;if(rx.phone)p.phone=rx.phone;if(rx.follow)p.nextVisit=rx.follow;}saveRxAll();savePatients();}}saveReceptions();renderDispense();toast('Đã phát thuốc cho '+(r.name||''));}
+/* In toa từ lịch sử trong hồ sơ bệnh nhân, in xong quay lại đúng hồ sơ đó (Điều dưỡng cũng được in) */
+function printRxHist(id,pid){if(!rxAll.some(function(x){return x.id===id;}))return;var prev=_tab||'patients';var ok=_rxPrintOK;_rxPrintOK=true;try{loadRx(id);}finally{_rxPrintOK=ok;}showTab(prev);if(pid&&typeof openPatientDetail==='function')openPatientDetail(pid);buildPrintView();window.print();}
 function printRec(id){var r=receptions.find(function(x){return x.id===id;});if(!r||!r.rxId)return;var prev=_tab||'dispense';loadRx(r.rxId);showTab(prev);buildPrintView();window.print();}
 function dispToday(){var t=todayISO();if($('dispFrom'))$('dispFrom').value=t;if($('dispTo'))$('dispTo').value=t;renderDispense();}
 
@@ -1748,6 +1751,7 @@ function openPatientDetail(pid){
         <div>
           <button class="btn-sm btn-open" onclick="loadRx('${rx.id}')">Mở / In lại</button>
           <button class="btn-sm btn-copy" onclick="copyRx('${rx.id}')">Sao chép</button>
+          <button class="btn-sm btn-print" onclick="printRxHist('${rx.id}','${pid}')">🖨️ In toa</button>
           <button class="btn-sm btn-del" onclick="delRx('${rx.id}')">Xóa</button>
         </div>
       </div>
