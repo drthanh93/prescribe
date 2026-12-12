@@ -198,6 +198,8 @@
     .pv-date{font-style:italic;margin-bottom:6px;}
     .pv-role{font-weight:bold;}
     .pv-space{height:62px;}
+    .pv-sigimg{height:70px;display:flex;align-items:center;justify-content:center;}
+    .pv-sigimg img{max-height:70px;max-width:210px;}
   }
   #loginOverlay{position:fixed;inset:0;background:#0d1b2a;display:none;align-items:center;justify-content:center;z-index:9999;font-family:'Segoe UI',Arial,sans-serif;}
   .login-card{background:#fff;border-radius:14px;padding:28px 26px;width:330px;max-width:90vw;box-shadow:0 10px 40px rgba(0,0,0,.45);text-align:center;}
@@ -225,6 +227,11 @@
   .perm-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #eef2f7;font-size:13px;}
   .btn-reset-pw{background:#fff4d6;color:#8a5a00;border:1px solid #f0c36d;border-radius:5px;padding:4px 8px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;}
   .btn-reset-pw:disabled{opacity:.5;cursor:default;}
+  .footer-sign .doc .sig-box{display:flex;align-items:center;justify-content:center;}
+  .footer-sign .doc .sig-box img{max-height:60px;max-width:220px;}
+  .sig-tools{display:flex;gap:6px;justify-content:center;margin-top:6px;}
+  .sig-btn{background:#eef4ff;color:#0d47a1;border:1px solid #90caf9;border-radius:6px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer;}
+  .sig-del{background:#fff;color:var(--red);border:1px solid #ef9a9a;border-radius:6px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer;}
   .snav-btn.locked{opacity:.45;cursor:not-allowed;}
   .snav-btn.locked:hover{background:transparent;}
   .role-tag{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;}
@@ -566,8 +573,10 @@
       <div class="fs-left"><div class="date">Ngày <span id="dDay"></span> tháng <span id="dMonth"></span> năm <span id="dYear"></span></div><div class="rx-date-in" style="margin-top:8px;font-size:14px;color:#0d47a1;font-weight:600">📅 Ngày kê đơn: <input type="date" id="rxDateIn" onchange="onRxDateIn()" title="Bấm để chọn lại ngày kê đơn" style="font-size:14px;padding:4px 6px;border:1px solid #90caf9;border-radius:6px;color:#0d47a1"></div><button onclick="doPrint()" class="btn-print" style="display:block;margin-top:12px;font-size:16px;font-weight:700;padding:11px 34px;border:none;border-radius:10px;cursor:pointer">🖨️ IN TOA</button><button onclick="saveRx()" class="btn-new" style="display:block;margin-top:10px;font-size:18px;font-weight:800;padding:14px 34px;border-radius:10px;box-shadow:0 3px 10px rgba(21,101,192,.35)">💾 LƯU ĐƠN</button></div>
       <div class="doc">
         <div class="role">Bác sĩ khám bệnh</div>
-        <div class="space"></div>
+        <div class="space sig-box"><img id="sigImg" alt="Chữ ký" style="display:none"></div>
         <input id="docName" placeholder="(Ký, ghi rõ họ tên)">
+        <div class="sig-tools"><label for="sigInput" class="sig-btn" id="sigLbl" title="Chọn file hình chữ ký (JPG, PNG…)">✍️ Tải chữ ký</label><button type="button" class="sig-del" id="sigDel" onclick="delSig()" style="display:none">Xoá chữ ký</button></div>
+        <input type="file" id="sigInput" accept="image/*" style="display:none" onchange="onSigPick(this)">
       </div>
     </div>
   </div>
@@ -936,7 +945,7 @@ function showModePicker(){var mo=document.getElementById('modeOverlay');if(mo)mo
 function setMode(m){if(_perm&&_perm.mode&&_perm.mode!=='both'&&_perm.mode!==m){toast('Tài khoản không có quyền vào chế độ này');return;}curMode=m;jset('rx_curmode',m);curKho=m;jset('rx_curkho',m);var mo=document.getElementById('modeOverlay');if(mo)mo.style.display='none';if(typeof buildIndex==='function')buildIndex();renderKhoBars();try{if(typeof renderPatientList==='function')renderPatientList();}catch(e){}try{if(typeof showTab==='function')showTab('reception');}catch(e){}var msb=document.getElementById('modeSwitchBtn');if(msb)msb.style.display=(_perm&&(_perm.mode==='both'||_perm.admin))?'':'none';toast(MODES[m]);}
 function updateAdminBtn(){var b=document.getElementById('adminBtn');if(b)b.style.display=(_perm&&_perm.admin)?'':'none';}
 function showModePickerFiltered(){var allowed=(_perm&&_perm.mode)?_perm.mode:'both';var pk=document.querySelector('#modeOverlay .mode-btn.pk');var tt=document.querySelector('#modeOverlay .mode-btn.tt');var msg=document.getElementById('modeMsg');var mo=document.getElementById('modeOverlay');var ab=document.getElementById('modeAdminBtn');if(ab)ab.style.display=(_perm&&_perm.admin&&allowed!=='none')?'':'none';if(allowed==='none'){if(pk)pk.style.display='none';if(tt)tt.style.display='none';if(msg)msg.innerHTML='⏳ Tài khoản chưa được cấp quyền.<br>Vui lòng liên hệ quản trị để được cấp chế độ, rồi đăng nhập lại.<br><button class="kho-tab" style="margin-top:12px" onclick="cloudLogout()">Đăng xuất</button>';if(mo)mo.style.display='flex';return;}if(msg)msg.innerHTML='';if(pk)pk.style.display=(allowed==='tt')?'none':'';if(tt)tt.style.display=(allowed==='pk')?'none':'';if(allowed==='pk'){setMode('pk');return;}if(allowed==='tt'){setMode('tt');return;}if(mo)mo.style.display='flex';}
-function loadPermsAndPick(){if(!(CLOUD&&_db&&_auth)){_perm={mode:'both',admin:false};showModePickerFiltered();return;}_db.collection('perms').get().then(function(snap){var map={};var anyAdmin=false;snap.forEach(function(d){var v=d.data()||{};map[d.id]=v;if(v.admin)anyAdmin=true;});var email=((_auth.currentUser&&_auth.currentUser.email)||'').toLowerCase();var p=map[email];if(!anyAdmin){_perm={mode:'both',admin:true,role:'bs'};}else if(p){_perm={mode:p.mode||'both',admin:!!p.admin,role:(p.role==='dd'?'dd':'bs')};}else{_perm={mode:'none',admin:false,role:'dd'};}updateAdminBtn();applyRoleUI();if(p&&p.mustChangePw){openChangePw(true);return;}showModePickerFiltered();}).catch(function(){_perm={mode:'both',admin:false};updateAdminBtn();showModePickerFiltered();});}
+function loadPermsAndPick(){if(!(CLOUD&&_db&&_auth)){_perm={mode:'both',admin:false};showModePickerFiltered();return;}_db.collection('perms').get().then(function(snap){var map={};var anyAdmin=false;_sigMap={};snap.forEach(function(d){var v=d.data()||{};map[d.id]=v;if(v.admin)anyAdmin=true;if(v.sig)_sigMap[String(d.id).toLowerCase()]=v.sig;});renderSigUI();var email=((_auth.currentUser&&_auth.currentUser.email)||'').toLowerCase();var p=map[email];if(!anyAdmin){_perm={mode:'both',admin:true,role:'bs'};}else if(p){_perm={mode:p.mode||'both',admin:!!p.admin,role:(p.role==='dd'?'dd':'bs')};}else{_perm={mode:'none',admin:false,role:'dd'};}updateAdminBtn();applyRoleUI();if(p&&p.mustChangePw){openChangePw(true);return;}showModePickerFiltered();}).catch(function(){_perm={mode:'both',admin:false};updateAdminBtn();showModePickerFiltered();});}
 function openAdmin(){show('adminOverlay');renderPermList();}
 function openAdminFromMode(){var mo=document.getElementById('modeOverlay');if(mo)mo.style.display='none';openAdmin();}
 function backToModePicker(){closeModal('adminOverlay');showModePickerFiltered();}
@@ -946,6 +955,43 @@ function setPermMode(em,mode){if(!_db)return;_db.collection('perms').doc(em).set
 function setPermRole(em,role){if(!_db)return;_db.collection('perms').doc(em).set({role:role},{merge:true}).then(function(){toast('Đã phân công '+em+': '+(role==='dd'?'Điều dưỡng':'Bác sĩ'));}).catch(function(e){toast('Lỗi lưu phân công: '+((e&&e.code)||''));});}
 function setPermAdmin(em,val){if(!_db)return;_db.collection('perms').doc(em).set({admin:!!val},{merge:true}).then(function(){toast('Đã đổi quản trị: '+em);}).catch(function(){});}
 function cloudRegister(){if(!_auth)return;var em=(document.getElementById('loginEmail').value||'').trim();var pw=document.getElementById('loginPass').value||'';var err=document.getElementById('loginErr');err.textContent='';if(!em||pw.length<6){err.textContent='Nhập email + mật khẩu (≥ 6 ký tự) rồi bấm Đăng ký';return;}var btn=document.getElementById('regBtn');btn.disabled=true;btn.textContent='Đang đăng ký…';_auth.createUserWithEmailAndPassword(em,pw).then(function(){if(_db)_db.collection('perms').doc(em.toLowerCase()).set({mode:'none',role:'dd',admin:false,ts:Date.now()},{merge:true}).catch(function(){});}).catch(function(e){err.textContent='Đăng ký lỗi: '+((e&&e.code==='auth/email-already-in-use')?'email đã có tài khoản — hãy Đăng nhập':((e&&e.code)||''));}).finally(function(){btn.disabled=false;btn.textContent='Đăng ký tài khoản mới';});}
+/* ===== Chữ ký bác sĩ (hình) — lưu theo tài khoản ở perms/{email}.sig ===== */
+var _sigMap={};var LS_SIG='rx_sig_local_v1';
+function sigFor(email){email=String(email||'').toLowerCase();if(!email)return '';if(email==='local')return jget(LS_SIG,'')||'';return _sigMap[email]||'';}
+function mySig(){return sigFor(myEmail());}
+function renderSigUI(){var sg=mySig(),img=document.getElementById('sigImg'),d=document.getElementById('sigDel'),lb=document.getElementById('sigLbl');
+  if(img){if(sg){img.src=sg;img.style.display='';}else{img.removeAttribute('src');img.style.display='none';}}
+  if(d)d.style.display=sg?'':'none';if(lb)lb.textContent=sg?'✍️ Đổi chữ ký':'✍️ Tải chữ ký';}
+function onSigPick(inp){var f=inp.files&&inp.files[0];inp.value='';if(!f)return;
+  if(!/^image\//i.test(f.type||'')){toast('⚠️ Chỉ được chọn file HÌNH (JPG, PNG…) cho chữ ký');return;}
+  if(f.size>15*1024*1024){toast('⚠️ File hình quá lớn (tối đa 15 MB)');return;}
+  var url=URL.createObjectURL(f),im=new Image();
+  im.onload=function(){URL.revokeObjectURL(url);var data='';try{data=processSig(im);}catch(e){}if(!data){toast('⚠️ Không thấy nét chữ ký trong hình — hãy chụp chữ ký mực đậm trên nền giấy trắng');return;}saveSig(data);};
+  im.onerror=function(){URL.revokeObjectURL(url);toast('⚠️ Không mở được file hình này');};
+  im.src=url;}
+/* Làm sạch hình: nền trắng → trong suốt, cắt sát nét ký, thu nhỏ (PNG nhẹ) */
+function processSig(im){
+  var W=im.naturalWidth||im.width,H=im.naturalHeight||im.height;if(!W||!H)return '';
+  var k=Math.min(1,1200/Math.max(W,H)),w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k));
+  var c=document.createElement('canvas');c.width=w;c.height=h;var x=c.getContext('2d');x.drawImage(im,0,0,w,h);
+  var d=x.getImageData(0,0,w,h),p=d.data,minX=w,minY=h,maxX=-1,maxY=-1;
+  for(var i=0;i<p.length;i+=4){var a=p[i+3],l=0.299*p[i]+0.587*p[i+1]+0.114*p[i+2];
+    if(a<20||l>200){p[i+3]=0;continue;}
+    if(l>140)p[i+3]=Math.round(a*(200-l)/60);
+    var q=i>>2,px=q%w,py=(q-px)/w;if(px<minX)minX=px;if(px>maxX)maxX=px;if(py<minY)minY=py;if(py>maxY)maxY=py;}
+  if(maxX<0)return '';
+  x.putImageData(d,0,0);
+  var pad=6;minX=Math.max(0,minX-pad);minY=Math.max(0,minY-pad);maxX=Math.min(w-1,maxX+pad);maxY=Math.min(h-1,maxY+pad);
+  var cw=maxX-minX+1,ch=maxY-minY+1,sc=Math.min(1,480/cw,160/ch);
+  var o=document.createElement('canvas');o.width=Math.max(1,Math.round(cw*sc));o.height=Math.max(1,Math.round(ch*sc));
+  o.getContext('2d').drawImage(c,minX,minY,cw,ch,0,0,o.width,o.height);
+  return o.toDataURL('image/png');}
+function saveSig(data){var e=myEmail();
+  if(e==='local'||typeof _db==='undefined'||!_db){jset(LS_SIG,data);renderSigUI();toast('✅ Đã lưu chữ ký — sẽ in vào toa');return;}
+  _db.collection('perms').doc(e).set({sig:data,sigTs:Date.now()},{merge:true}).then(function(){_sigMap[e]=data;renderSigUI();toast('✅ Đã lưu chữ ký — sẽ in vào toa');}).catch(function(err){toast('Lỗi lưu chữ ký: '+((err&&err.code)||''));});}
+function delSig(){if(!confirm('Xoá hình chữ ký?\nCác toa in sau đó sẽ để trống chỗ ký.'))return;var e=myEmail();
+  if(e==='local'||typeof _db==='undefined'||!_db){jset(LS_SIG,'');renderSigUI();toast('Đã xoá chữ ký');return;}
+  _db.collection('perms').doc(e).set({sig:'',sigTs:Date.now()},{merge:true}).then(function(){delete _sigMap[e];renderSigUI();toast('Đã xoá chữ ký');}).catch(function(err){toast('Lỗi xoá chữ ký: '+((err&&err.code)||''));});}
 /* ===== Phân công: Điều dưỡng không được kê đơn ===== */
 function isNurse(){return !!(_perm&&_perm.role==='dd');}
 function denyRx(){toast('🔒 Tài khoản Điều dưỡng không có quyền kê đơn — liên hệ bác sĩ.');}
@@ -1472,7 +1518,7 @@ function saveRx(){
   currentPatientId=pid;
   const p=patients.find(x=>x.id===pid);
   if(p){p.sex=rx.sex;if(rx.addr)p.addr=rx.addr;if(rx.phone)p.phone=rx.phone;if(rx.follow)p.nextVisit=rx.follow;}
-  rx.patientId=pid;rx.attN=curAtt.length;
+  rx.patientId=pid;rx.attN=curAtt.length;rx.docEmail=myEmail();
   const eidx=editingRxId?rxAll.findIndex(r=>r.id===editingRxId):-1;
   if(eidx>=0){
     rx.id=editingRxId;if(localYMD(rxAll[eidx].date)===localYMD(rx.date))rx.date=rxAll[eidx].date;rxAll[eidx]=rx;
@@ -1846,6 +1892,7 @@ function buildPrintView(){
       qty:tr.querySelector('.qty').value,unit:tr.querySelector('.unit').value};
   }).filter(Boolean);
   const _rd=D&&D.date?new Date(String(D.date).slice(0,10)+'T00:00:00'):null;
+  const _sig=D?sigFor(D.docEmail):mySig();
   const _fv=(!D&&$('rxDateIn'))?$('rxDateIn').value:'';const _fd=/^\d{4}-\d{2}-\d{2}$/.test(_fv)?new Date(_fv+'T00:00:00'):null;
   const d=(_rd&&!isNaN(_rd))?_rd:((_fd&&!isNaN(_fd))?_fd:new Date());
   let h='';
@@ -1868,12 +1915,12 @@ function buildPrintView(){
   const fu=g('rxFollow')?`<div style="margin-top:6px;"><b>Hẹn tái khám:</b> ${fmtDate(g('rxFollow'))}</div>`:'';
   const _gn=g('rxNote');let _gnh='';if(_gn&&_gn.trim()){_gnh='<div><b>Ghi chú:</b></div>'+_gn.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>'<div style="margin-left:8px">– '+esc(l)+'</div>').join('');}
   h+=`<div class="pv-bottom"><div class="pv-note">${_gnh}${fu}</div>`;
-  h+=`<div class="pv-sign"><div class="pv-date">Ngày ${d.getDate()} tháng ${d.getMonth()+1} năm ${d.getFullYear()}</div><div class="pv-role">Bác sĩ khám bệnh</div><div class="pv-space"></div><div class="pv-doc">${esc(g('docName'))}</div></div></div>`;
+  h+=`<div class="pv-sign"><div class="pv-date">Ngày ${d.getDate()} tháng ${d.getMonth()+1} năm ${d.getFullYear()}</div><div class="pv-role">Bác sĩ khám bệnh</div>${_sig?`<div class="pv-space pv-sigimg"><img src="${_sig}" alt=""></div>`:'<div class="pv-space"></div>'}<div class="pv-doc">${esc(g('docName'))}</div></div></div>`;
   $('printView').innerHTML=h;
 }
 function doPrint(){_pvData=null;buildPrintView();window.print();}
 /* In một toa đã lưu mà KHÔNG thay đổi đơn đang kê trên form */
-function printSavedRx(id){var rx=rxAll.find(function(x){return x.id===id;});if(!rx)return;_pvData=rx;buildPrintView();window.print();}
+function printSavedRx(id){var rx=rxAll.find(function(x){return x.id===id;});if(!rx)return;var go=function(){_pvData=rx;buildPrintView();window.print();};var em=String(rx.docEmail||'').toLowerCase();if(em&&em!=='local'&&!_sigMap[em]&&typeof _db!=='undefined'&&_db){var done=false;var fin=function(){if(!done){done=true;go();}};setTimeout(fin,2500);_db.collection('perms').doc(em).get().then(function(sn){var v=sn.exists?(sn.data()||{}):{};if(v.sig)_sigMap[em]=v.sig;}).catch(function(){}).then(fin);return;}go();}
 window.addEventListener('afterprint',function(){_pvData=null;});
 window.addEventListener('beforeprint',buildPrintView);
 
@@ -2058,6 +2105,7 @@ buildDrugDatalist();addRow();addRow();setDate();initColResize();initRowDnD();ren
 setTimeout(fitAllDrugs,150);
 window.addEventListener('load',fitAllDrugs);
 try{cloudInit();}catch(e){}
+try{renderSigUI();}catch(e){}
 /* ===== Điện thoại: gắn nhãn cột cho từng ô để bảng hiển thị dạng thẻ ===== */
 (function(){
   var SEL='.rec-table, #ptTable, #drugMgrTable, #rxTable';
