@@ -255,6 +255,98 @@
     .att-item{width:88px;} .att-thumb{width:74px;height:74px;}
     .ap-topic{width:calc(50% - 6px);}
   }
+  /* ===== Giao diện điện thoại (Safari iPhone / màn hình ≤ 640px) ===== */
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
+  button,a,label,.snav-btn{-webkit-tap-highlight-color:rgba(21,101,192,.15);touch-action:manipulation;}
+  @media (max-width:640px){
+    /* Safari tự phóng to khi chạm ô nhập có chữ < 16px → đặt tối thiểu 16px */
+    input,select,textarea,.search-in,td input,td select,.drugnote,
+    #rxTable td .dname,#rxTable td .unit,.field input,.field select,
+    .drug-add-row input,.followup-box input,.rec-table td input,#drugMgrTable td input{font-size:16px!important;}
+    body{font-size:15px;}
+    /* Thanh trên: không dính để đỡ chiếm màn hình, chừa tai thỏ */
+    .topbar{position:static;padding:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 8px calc(10px + env(safe-area-inset-left));gap:6px;}
+    .topbar h1{font-size:16px;}
+    .topbar button,.topbar .tbtn{font-size:13px;padding:8px 10px;min-height:38px;}
+    .topbar button[onclick="openProto()"]{margin-left:0!important;}
+    #userInfo{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    /* Thanh điều hướng dưới: cuộn ngang, chừa thanh Home */
+    #sideNav{padding:4px calc(4px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(4px + env(safe-area-inset-left));
+      gap:2px;justify-content:flex-start;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;box-shadow:0 -2px 10px rgba(0,0,0,.25);}
+    #sideNav::-webkit-scrollbar{display:none;}
+    .snav-btn{flex:1 0 64px;font-size:11px;padding:6px 2px;min-height:50px;line-height:1.3;}
+    .wrap{margin:8px 0 calc(86px + env(safe-area-inset-bottom));padding:0 calc(6px + env(safe-area-inset-right)) 0 calc(6px + env(safe-area-inset-left));}
+    .card{padding:12px 10px;border-radius:10px;}
+    h2.title{font-size:17px;letter-spacing:.5px;}
+    /* Form: mỗi ô một dòng */
+    .field{flex-direction:column;align-items:stretch;gap:4px;}
+    .field label{font-size:14px;color:#33475b;}
+    .field input,.field select,.field input.grow{width:100%!important;min-width:0;flex:none;}
+    .field>div{width:100%;}
+    .field .att-add{align-self:flex-start;}
+    .btn-sm{padding:9px 12px;font-size:13px;min-height:38px;}
+    .mini-del{width:34px;height:34px;}
+    /* Bảng → thẻ */
+    .m-cards,.m-cards tbody{display:block;width:100%;table-layout:auto;}
+    .m-cards thead{display:none;}
+    .m-cards tr{display:block;border:1px solid var(--line);border-radius:10px;margin:0 0 10px;padding:6px 12px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.05);}
+    .m-cards td{display:flex;justify-content:space-between;align-items:center;gap:12px;border:none!important;border-bottom:1px dashed #e6ebf2!important;
+      padding:7px 0!important;width:auto!important;text-align:right!important;overflow:visible!important;background:transparent;font-size:14px;}
+    .m-cards td:last-child{border-bottom:none!important;}
+    .m-cards td{justify-content:flex-end!important;gap:8px!important;}
+    .m-cards td::before{content:attr(data-label);font-weight:600;color:#5a6b80;font-size:13px;text-align:left;flex:none;max-width:45%;margin-right:auto;}
+    .m-cards td[data-label=""]::before{display:none;}
+    .m-cards td[data-label=""]{justify-content:flex-end;}
+    .m-cards td[colspan]{display:block;text-align:center!important;}
+    .m-cards td[colspan]::before{display:none;}
+    .m-cards td>input,.m-cards td>select,.m-cards td>div{flex:1;min-width:0;text-align:left;}
+    .m-cards td>div{display:flex;justify-content:flex-end;}
+    .rx-scroll{overflow:visible;}
+    /* Bảng kê đơn → thẻ thuốc */
+    #rxTable,#rxTable tbody{display:block;width:100%;min-width:0!important;}
+    #rxTable thead{display:none;}
+    #rxTable tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;position:relative;border:1px solid var(--line);border-radius:12px;
+      padding:10px 10px 12px;margin:0 0 12px;background:#fbfcfe;box-shadow:0 1px 3px rgba(0,0,0,.06);}
+    #rxTable td{display:block;border:none;padding:0;width:auto!important;min-width:0;}
+    #rxTable td::before{content:attr(data-label);display:block;font-size:11px;font-weight:700;color:#5a6b80;text-transform:uppercase;letter-spacing:.3px;margin:0 0 3px;}
+    #rxTable td:nth-child(1){grid-column:1/-1;text-align:left;font-weight:700;color:var(--blue-dark);font-size:14px;padding-right:44px;}
+    #rxTable td:nth-child(1)::before{content:"Thuốc";display:inline;font-size:14px;color:var(--blue-dark);text-transform:none;margin-right:4px;}
+    #rxTable td:nth-child(2),#rxTable td:nth-child(3){grid-column:1/-1;}
+    #rxTable td:nth-child(4){grid-column:span 2;}
+    #rxTable td:nth-child(9){grid-column:span 2;}
+    #rxTable td:nth-child(10){position:absolute;top:6px;right:8px;}
+    #rxTable td:nth-child(10)::before{display:none;}
+    #rxTable td .dname{font-size:16px!important;padding:10px;}
+    #rxTable td input,#rxTable td select{padding:9px 6px;min-height:42px;}
+    .dose-grid{grid-template-columns:repeat(4,1fr) 1.6fr;gap:6px;}
+    .del-btn{width:34px;height:34px;font-size:18px;}
+    .add-row{width:100%;padding:13px;font-size:16px;}
+    .total-line{justify-content:space-between;font-size:17px;}
+    .followup-box{flex-wrap:wrap;}
+    .followup-box label,.followup-box span{flex:1 1 100%;}
+    .followup-box input{flex:1 1 100%;width:100%;min-height:42px;}
+    .footer-sign{flex-direction:column-reverse;gap:16px;}
+    .footer-sign .doc input{width:100%;}
+    .footer-sign .fs-left button{width:100%;}
+    .pt-banner{flex-wrap:wrap;}
+    .pt-info-grid{grid-template-columns:1fr;}
+    .drug-add-row input,.drug-add-row input.nm{width:100%!important;min-width:0;flex:1 1 100%;}
+    .drug-add-row button{width:100%;padding:12px;}
+    /* Hộp thoại: toàn màn hình */
+    .overlay{padding:0;align-items:stretch;}
+    .modal,.modal.wide{max-width:100%;width:100%;min-height:100%;max-height:none;border-radius:0;
+      padding:calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));}
+    .modal .close{font-size:30px;padding:0 6px;}
+    .mode-btn{width:42vw;max-width:190px;height:120px;font-size:16px;margin:6px;}
+    .login-card{padding:22px 18px;}
+    .st-grid2>div{min-width:100%;}
+    .st-kpi{min-width:calc(50% - 5px);}
+    .st-bar .nm{width:96px;}
+    .ap-topic{width:calc(50% - 5px);}
+    .toast{bottom:calc(96px + env(safe-area-inset-bottom));max-width:92vw;text-align:center;}
+    .sug{max-height:45vh;}
+    .sug-item{padding:11px 10px;font-size:15px;}
+  }
 </style>
 </head>
 <body>
@@ -1875,6 +1967,26 @@ buildDrugDatalist();addRow();addRow();setDate();initColResize();initRowDnD();ren
 setTimeout(fitAllDrugs,150);
 window.addEventListener('load',fitAllDrugs);
 try{cloudInit();}catch(e){}
+/* ===== Điện thoại: gắn nhãn cột cho từng ô để bảng hiển thị dạng thẻ ===== */
+(function(){
+  var SEL='.rec-table, #ptTable, #drugMgrTable, #rxTable';
+  function label(tbl){
+    var ths=tbl.querySelectorAll('thead th');if(!ths.length)return;
+    var names=[].map.call(ths,function(th){return (th.textContent||'').replace(/\s+/g,' ').trim();});
+    if(tbl.id!=='rxTable')tbl.classList.add('m-cards');
+    tbl.querySelectorAll('tbody tr').forEach(function(tr){
+      var i=0;[].forEach.call(tr.children,function(td){
+        if(!td.hasAttribute('data-label'))td.setAttribute('data-label',names[i]||'');
+        i+=td.colSpan||1;
+      });
+    });
+  }
+  function all(){document.querySelectorAll(SEL).forEach(label);}
+  var t=null;
+  new MutationObserver(function(){if(t)return;t=setTimeout(function(){t=null;all();},30);})
+    .observe(document.body,{childList:true,subtree:true});
+  all();
+})();
 </script>
 </body>
 </html>
