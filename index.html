@@ -410,7 +410,6 @@
   <button id="pwBtn" onclick="openChangePw()" class="ghost" style="background:#fff4d6;color:#8a5a00;border:1px solid #f0c36d;font-weight:700;">🔑 Đổi mật khẩu</button>
   <button onclick="openProto()" class="ghost" style="margin-left:auto">🧩 Phác đồ</button>
   <button onclick="openApproach()" class="ghost">📚 Sơ đồ phác đồ</button>
-  <button onclick="doPrint()">🖨️ In / PDF</button>
   <button onclick="exportData()" class="ghost">⬇️ Sao lưu</button>
   <label for="impInput" class="tbtn">⬆️ Nhập</label>
   <input type="file" id="impInput" accept="application/json,.json" style="display:none" onchange="importData(this)">
@@ -565,7 +564,7 @@
     </div>
 
     <div class="footer-sign">
-      <div class="fs-left"><div class="date">Ngày <span id="dDay"></span> tháng <span id="dMonth"></span> năm <span id="dYear"></span></div><div class="rx-date-in" style="margin-top:8px;font-size:14px;color:#0d47a1;font-weight:600">📅 Ngày kê đơn: <input type="date" id="rxDateIn" onchange="onRxDateIn()" title="Bấm để chọn lại ngày kê đơn" style="font-size:14px;padding:4px 6px;border:1px solid #90caf9;border-radius:6px;color:#0d47a1"></div><button onclick="saveRx()" class="btn-new" style="margin-top:12px;font-size:18px;font-weight:800;padding:14px 34px;border-radius:10px;box-shadow:0 3px 10px rgba(21,101,192,.35)">💾 LƯU ĐƠN</button></div>
+      <div class="fs-left"><div class="date">Ngày <span id="dDay"></span> tháng <span id="dMonth"></span> năm <span id="dYear"></span></div><div class="rx-date-in" style="margin-top:8px;font-size:14px;color:#0d47a1;font-weight:600">📅 Ngày kê đơn: <input type="date" id="rxDateIn" onchange="onRxDateIn()" title="Bấm để chọn lại ngày kê đơn" style="font-size:14px;padding:4px 6px;border:1px solid #90caf9;border-radius:6px;color:#0d47a1"></div><button onclick="doPrint()" class="btn-print" style="display:block;margin-top:12px;font-size:16px;font-weight:700;padding:11px 34px;border:none;border-radius:10px;cursor:pointer">🖨️ IN TOA</button><button onclick="saveRx()" class="btn-new" style="display:block;margin-top:10px;font-size:18px;font-weight:800;padding:14px 34px;border-radius:10px;box-shadow:0 3px 10px rgba(21,101,192,.35)">💾 LƯU ĐƠN</button></div>
       <div class="doc">
         <div class="role">Bác sĩ khám bệnh</div>
         <div class="space"></div>
@@ -1848,7 +1847,8 @@ function buildPrintView(){
       qty:tr.querySelector('.qty').value,unit:tr.querySelector('.unit').value};
   }).filter(Boolean);
   const _rd=D&&D.date?new Date(String(D.date).slice(0,10)+'T00:00:00'):null;
-  const d=(_rd&&!isNaN(_rd))?_rd:new Date();
+  const _fv=(!D&&$('rxDateIn'))?$('rxDateIn').value:'';const _fd=/^\d{4}-\d{2}-\d{2}$/.test(_fv)?new Date(_fv+'T00:00:00'):null;
+  const d=(_rd&&!isNaN(_rd))?_rd:((_fd&&!isNaN(_fd))?_fd:new Date());
   let h='';
   h+=`<div class="pv-title">ĐƠN THUỐC</div>`;
   h+=`<div class="pv-id"><span><b>Họ và tên:</b> ${esc(g('ptName').toUpperCase())}</span><span><b>Năm sinh:</b> ${esc(g('ptYear'))}&nbsp;&nbsp;&nbsp;<b>Giới tính:</b> ${esc(g('ptSex'))}</span></div>`;
