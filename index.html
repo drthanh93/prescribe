@@ -981,7 +981,7 @@ function showModePicker(){var mo=document.getElementById('modeOverlay');if(mo)mo
 function setMode(m){if(_perm&&_perm.mode&&_perm.mode!=='both'&&_perm.mode!==m){toast('Tài khoản không có quyền vào chế độ này');return;}curMode=m;jset('rx_curmode',m);curKho=m;jset('rx_curkho',m);var mo=document.getElementById('modeOverlay');if(mo)mo.style.display='none';if(typeof buildIndex==='function')buildIndex();renderKhoBars();try{if(typeof renderPatientList==='function')renderPatientList();}catch(e){}try{if(typeof showTab==='function')showTab('reception');}catch(e){}var msb=document.getElementById('modeSwitchBtn');if(msb)msb.style.display=(_perm&&(_perm.mode==='both'||_perm.admin))?'':'none';toast(MODES[m]);}
 function updateAdminBtn(){var b=document.getElementById('adminBtn');if(b)b.style.display=(_perm&&_perm.admin)?'':'none';}
 function showModePickerFiltered(){var allowed=(_perm&&_perm.mode)?_perm.mode:'both';var pk=document.querySelector('#modeOverlay .mode-btn.pk');var tt=document.querySelector('#modeOverlay .mode-btn.tt');var msg=document.getElementById('modeMsg');var mo=document.getElementById('modeOverlay');var ab=document.getElementById('modeAdminBtn');if(ab)ab.style.display=(_perm&&_perm.admin&&allowed!=='none')?'':'none';if(allowed==='none'){if(pk)pk.style.display='none';if(tt)tt.style.display='none';if(msg)msg.innerHTML='⏳ Tài khoản chưa được cấp quyền.<br>Vui lòng liên hệ quản trị để được cấp chế độ, rồi đăng nhập lại.<br><button class="kho-tab" style="margin-top:12px" onclick="cloudLogout()">Đăng xuất</button>';if(mo)mo.style.display='flex';return;}if(msg)msg.innerHTML='';if(pk)pk.style.display=(allowed==='tt')?'none':'';if(tt)tt.style.display=(allowed==='pk')?'none':'';if(allowed==='pk'){setMode('pk');return;}if(allowed==='tt'){setMode('tt');return;}if(mo)mo.style.display='flex';}
-function loadPermsAndPick(){if(!(CLOUD&&_db&&_auth)){_perm={mode:'both',admin:false};showModePickerFiltered();return;}_db.collection('perms').get().then(function(snap){var map={};var anyAdmin=false;_sigMap={};snap.forEach(function(d){var v=d.data()||{};map[d.id]=v;if(v.admin)anyAdmin=true;if(v.sig)_sigMap[String(d.id).toLowerCase()]={sig:v.sig,title:v.docTitle||''};});renderSigUI();var email=((_auth.currentUser&&_auth.currentUser.email)||'').toLowerCase();var p=map[email];if(!anyAdmin){_perm={mode:'both',admin:true,role:'bs'};}else if(p){_perm={mode:p.mode||'both',admin:!!p.admin,role:(p.role==='dd'?'dd':'bs')};}else{_perm={mode:'none',admin:false,role:'dd'};}updateAdminBtn();applyRoleUI();if(p&&p.mustChangePw){openChangePw(true);return;}showModePickerFiltered();}).catch(function(){_perm={mode:'both',admin:false};updateAdminBtn();showModePickerFiltered();});}
+function loadPermsAndPick(){if(!(CLOUD&&_db&&_auth)){_perm={mode:'both',admin:false};showModePickerFiltered();return;}_db.collection('perms').get().then(function(snap){var map={};var anyAdmin=false;_sigMap={};snap.forEach(function(d){var v=d.data()||{};map[d.id]=v;if(v.admin)anyAdmin=true;if(v.sig)_sigMap[String(d.id).toLowerCase()]={sig:v.sig,title:v.docTitle||'',v:v.sigV||0};});renderSigUI();var email=((_auth.currentUser&&_auth.currentUser.email)||'').toLowerCase();var p=map[email];if(!anyAdmin){_perm={mode:'both',admin:true,role:'bs'};}else if(p){_perm={mode:p.mode||'both',admin:!!p.admin,role:(p.role==='dd'?'dd':'bs')};}else{_perm={mode:'none',admin:false,role:'dd'};}updateAdminBtn();applyRoleUI();if(p&&p.mustChangePw){openChangePw(true);return;}showModePickerFiltered();}).catch(function(){_perm={mode:'both',admin:false};updateAdminBtn();showModePickerFiltered();});}
 function openAdmin(){show('adminOverlay');renderPermList();}
 function openAdminFromMode(){var mo=document.getElementById('modeOverlay');if(mo)mo.style.display='none';openAdmin();}
 function backToModePicker(){closeModal('adminOverlay');showModePickerFiltered();}
@@ -1002,10 +1002,23 @@ function myTitle(){return titleFor(myEmail());}
 var _sigWarm={};
 function warmSig(src){if(!src||_sigWarm[src])return;var im=new Image();im.src=src;if(im.decode)im.decode().catch(function(){});_sigWarm[src]=im;}
 function warmAllSigs(){for(var k in _sigMap){if(_sigMap[k]&&_sigMap[k].sig)warmSig(_sigMap[k].sig);}var l=jget(LS_SIG,null);if(l&&l.sig)warmSig(l.sig);}
+/* Chữ ký lưu từ bản cũ (chưa xoá nền kỹ) → tự làm sạch lại bằng bộ xoá nền mới, rồi lưu đè cho tài khoản của mình */
+var SIG_V=3,_sigCleaning={};
+function sigDirty(im){var W=im.naturalWidth||im.width,H=im.naturalHeight||im.height;if(!W||!H)return false;
+  var k=Math.min(1,300/Math.max(W,H)),w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k));
+  var c=document.createElement('canvas');c.width=w;c.height=h;var x=c.getContext('2d');x.drawImage(im,0,0,w,h);
+  var p=x.getImageData(0,0,w,h).data,op=0,br=0;for(var q=0;q<p.length;q+=4){if(p[q+3]>128){op++;if(0.299*p[q]+0.587*p[q+1]+0.114*p[q+2]>120)br++;}}
+  var n=w*h;return op>n*0.45||(op>n*0.005&&br>op*0.25);}
+function cleanSigRec(rec,email,save){if(!rec||!rec.sig||rec.v>=SIG_V||_sigCleaning[rec.sig])return;var src=rec.sig;_sigCleaning[src]=1;
+  var im=new Image();im.onload=function(){var out='';try{if(sigDirty(im))out=processSig(im,0);}catch(e){}
+    rec.v=SIG_V;if(!out)return;rec.sig=out;warmSig(out);renderSigUI();
+    if(save)save(out);};im.src=src;}
+function cleanAllSigs(){var me=myEmail();for(var k in _sigMap){(function(k){var r=_sigMap[k];cleanSigRec(r,k,(k===me&&typeof _db!=='undefined'&&_db)?function(out){_db.collection('perms').doc(k).set({sig:out,sigV:SIG_V,sigTs:Date.now()},{merge:true}).catch(function(){});}:null);})(k);}
+  var l=jget(LS_SIG,null);if(l&&l.sig&&!(l.v>=SIG_V))cleanSigRec(l,'local',function(out){l.sig=out;l.v=SIG_V;jset(LS_SIG,l);renderSigUI();});}
 function sigPrintNotice(rx){var em=rx?String(rx.docEmail||'').toLowerCase():myEmail();
   if(rx&&!em){toast('ℹ️ Toa này lưu trước khi có chức năng chữ ký (không ghi bác sĩ kê) nên in không có chữ ký');return;}
   if(!sigFor(em)){toast(em===myEmail()?'ℹ️ Tài khoản của sếp chưa có chữ ký — bấm ✍️ Chữ ký trên thanh trên cùng để tải lên':'ℹ️ Bác sĩ kê toa này ('+em+') chưa tải chữ ký nên chỗ ký để trống');}}
-function renderSigUI(){warmAllSigs();var sg=mySig(),img=document.getElementById('sigImg'),nm=document.getElementById('sigName'),h=document.getElementById('sigHint');
+function renderSigUI(){warmAllSigs();setTimeout(cleanAllSigs,0);var sg=mySig(),img=document.getElementById('sigImg'),nm=document.getElementById('sigName'),h=document.getElementById('sigHint');
   if(img){if(sg){img.src=sg;img.style.display='';}else{img.removeAttribute('src');img.style.display='none';}}
   if(nm)nm.textContent=sg?myTitle():'';if(h)h.style.display=sg?'none':'';}
 function openSigDlg(){
@@ -1096,9 +1109,9 @@ function saveSigDlg(){var err=document.getElementById('sgErr');err.textContent='
   if(!title){err.textContent='Vui lòng nhập học vị và họ tên bác sĩ.';document.getElementById('sgTitle').focus();return;}
   var e=myEmail(),btn=document.getElementById('sgSave');
   var ok=function(){renderSigUI();closeSigDlg();toast('✅ Đã lưu chữ ký: '+title);};
-  if(e==='local'||typeof _db==='undefined'||!_db){jset(LS_SIG,{sig:sig,title:title});ok();return;}
+  if(e==='local'||typeof _db==='undefined'||!_db){jset(LS_SIG,{sig:sig,title:title,v:SIG_V});ok();return;}
   btn.disabled=true;btn.textContent='Đang lưu…';
-  _db.collection('perms').doc(e).set({sig:sig,docTitle:title,sigTs:Date.now()},{merge:true}).then(function(){_sigMap[e]={sig:sig,title:title};ok();})
+  _db.collection('perms').doc(e).set({sig:sig,docTitle:title,sigV:SIG_V,sigTs:Date.now()},{merge:true}).then(function(){_sigMap[e]={sig:sig,title:title,v:SIG_V};ok();})
     .catch(function(x){err.textContent='Lỗi lưu chữ ký: '+((x&&x.code)||'');}).finally(function(){btn.disabled=false;btn.textContent='Lưu chữ ký';});}
 function delSig(){if(!confirm('Xoá chữ ký của tài khoản này?\nCác toa in sau đó sẽ để trống chỗ ký bác sĩ.'))return;var e=myEmail();
   var ok=function(){renderSigUI();closeSigDlg();toast('Đã xoá chữ ký');};
@@ -2060,7 +2073,7 @@ var _pvJust=false,_pvJustT=null;
 function markPv(){_pvJust=true;clearTimeout(_pvJustT);_pvJustT=setTimeout(function(){_pvJust=false;},60000);}
 function doPrint(){_pvData=null;buildPrintView();markPv();sigPrintNotice(null);window.print();}
 /* In một toa đã lưu mà KHÔNG thay đổi đơn đang kê trên form */
-function printSavedRx(id){var rx=rxAll.find(function(x){return x.id===id;});if(!rx)return;_pvData=rx;buildPrintView();markPv();sigPrintNotice(rx);window.print();var em=String(rx.docEmail||'').toLowerCase();if(em&&em!=='local'&&!_sigMap[em]&&typeof _db!=='undefined'&&_db){_db.collection('perms').doc(em).get().then(function(sn){var v=sn.exists?(sn.data()||{}):{};if(v.sig){_sigMap[em]={sig:v.sig,title:v.docTitle||''};warmSig(v.sig);}}).catch(function(){});}}
+function printSavedRx(id){var rx=rxAll.find(function(x){return x.id===id;});if(!rx)return;_pvData=rx;buildPrintView();markPv();sigPrintNotice(rx);window.print();var em=String(rx.docEmail||'').toLowerCase();if(em&&em!=='local'&&!_sigMap[em]&&typeof _db!=='undefined'&&_db){_db.collection('perms').doc(em).get().then(function(sn){var v=sn.exists?(sn.data()||{}):{};if(v.sig){_sigMap[em]={sig:v.sig,title:v.docTitle||'',v:v.sigV||0};warmSig(v.sig);cleanSigRec(_sigMap[em],em,null);}}).catch(function(){});}}
 window.addEventListener('afterprint',function(){});
 window.addEventListener('beforeprint',function(){if(_pvJust)return;_pvData=null;buildPrintView();});
 
