@@ -237,7 +237,7 @@
   #sigOverlay .login-card button.sg-sec{background:#fff;color:var(--blue);border:1px solid var(--blue);margin-top:8px;}
   #sigOverlay .login-card button.sg-del{background:#fff;color:var(--red);border:1px solid #ef9a9a;margin-top:8px;}
   .sg-prev{height:110px;border:1px dashed #b0bec5;border-radius:10px;display:flex;align-items:center;justify-content:center;background:#fafcff;margin:4px 0 8px;color:#90a4ae;font-size:13px;}
-  .sg-prev img{max-height:96px;max-width:92%;}
+  .sg-prev img{max-height:96px;max-width:92%;background:repeating-conic-gradient(#e9eef5 0 25%,#fff 0 50%) 0 0/14px 14px;}
   .sg-pick{display:block;width:100%;padding:10px;border:1px solid #90caf9;background:#eef4ff;color:#0d47a1;border-radius:8px;font-weight:700;font-size:14px;cursor:pointer;margin-bottom:6px;}
   .sg-lbl{text-align:left;font-size:13px;font-weight:600;color:#33475b;margin-top:6px;}
   .rx-view-banner{display:none;background:#fff8e1;border:1px solid #ffcc80;color:#7a4a00;border-radius:8px;padding:9px 13px;margin-bottom:12px;font-size:14px;line-height:1.5;}
@@ -1024,23 +1024,62 @@ function onSigPick(inp){var f=inp.files&&inp.files[0];inp.value='';if(!f)return;
     _sgPending=data;sgPreview(data);var t=document.getElementById('sgTitle');if(t&&!t.value.trim())t.focus();};
   im.onerror=function(){URL.revokeObjectURL(url);err.textContent='Không mở được file hình này.';};
   im.src=url;}
-/* Làm sạch hình: nền trắng → trong suốt, cắt sát nét ký, thu nhỏ (PNG nhẹ) */
+/* Làm sạch hình chữ ký: ước lượng nền theo từng vùng (xử lý bóng, giấy ngả màu, sáng không đều),
+   tự chọn ngưỡng theo độ đậm nét mực → nền trong suốt, bỏ chấm bụi, cắt sát nét ký, thu nhỏ (PNG) */
 function processSig(im){
   var W=im.naturalWidth||im.width,H=im.naturalHeight||im.height;if(!W||!H)return '';
-  var k=Math.min(1,1200/Math.max(W,H)),w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k));
-  var c=document.createElement('canvas');c.width=w;c.height=h;var x=c.getContext('2d');x.drawImage(im,0,0,w,h);
-  var d=x.getImageData(0,0,w,h),p=d.data,minX=w,minY=h,maxX=-1,maxY=-1;
-  for(var i=0;i<p.length;i+=4){var a=p[i+3],l=0.299*p[i]+0.587*p[i+1]+0.114*p[i+2];
-    if(a<20||l>200){p[i+3]=0;continue;}
-    if(l>140)p[i+3]=Math.round(a*(200-l)/60);
-    var q=i>>2,px=q%w,py=(q-px)/w;if(px<minX)minX=px;if(px>maxX)maxX=px;if(py<minY)minY=py;if(py>maxY)maxY=py;}
-  if(maxX<0)return '';
+  var k=Math.min(1,1400/Math.max(W,H)),w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k)),n=w*h;
+  var c=document.createElement('canvas');c.width=w;c.height=h;var x=c.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h); // nền trong suốt sẵn → coi như trắng
+  var d=x.getImageData(0,0,w,h),p=d.data,i,j,q;
+  // 1) Nền theo ô: phân vị 90% độ sáng mỗi ô (nét mực mảnh nên ô vẫn chủ yếu là nền)
+  var B=Math.max(16,Math.round(Math.max(w,h)/20)),bw=Math.ceil(w/B),bh=Math.ceil(h/B);
+  var bgR=new Float32Array(bw*bh),bgG=new Float32Array(bw*bh),bgB=new Float32Array(bw*bh);
+  for(var by=0;by<bh;by++)for(var bx=0;bx<bw;bx++){
+    var arr=[];for(var yy=by*B;yy<Math.min(h,(by+1)*B);yy+=2)for(var xx=bx*B;xx<Math.min(w,(bx+1)*B);xx+=2){q=(yy*w+xx)*4;arr.push(((0.299*p[q]+0.587*p[q+1]+0.114*p[q+2])<<8)|((yy*w+xx)&0)|0,q);}
+    // arr: [key,q,key,q...] → sắp theo độ sáng
+    var m=arr.length>>1,idx=new Array(m);for(i=0;i<m;i++)idx[i]=i;idx.sort(function(a,b){return arr[a*2]-arr[b*2];});
+    var lo=Math.floor(m*0.85),hi=Math.max(lo+1,Math.floor(m*0.97)),sr=0,sg=0,sb=0,cnt=0;
+    for(i=lo;i<hi&&i<m;i++){q=arr[idx[i]*2+1];sr+=p[q];sg+=p[q+1];sb+=p[q+2];cnt++;}
+    var o=by*bw+bx;bgR[o]=cnt?sr/cnt:255;bgG[o]=cnt?sg/cnt:255;bgB[o]=cnt?sb/cnt:255;}
+  // làm mượt bản đồ nền (lấy max lân cận rồi trung bình để ô nhiều mực không làm tối nền)
+  function smooth(a){var t=new Float32Array(a.length);for(var y=0;y<bh;y++)for(var x2=0;x2<bw;x2++){var s=0,c2=0,mx=0;for(var dy=-1;dy<=1;dy++)for(var dx=-1;dx<=1;dx++){var yy=y+dy,xx=x2+dx;if(yy<0||xx<0||yy>=bh||xx>=bw)continue;var v=a[yy*bw+xx];s+=v;c2++;if(v>mx)mx=v;}t[y*bw+x2]=0.5*mx+0.5*s/c2;}return t;}
+  bgR=smooth(bgR);bgG=smooth(bgG);bgB=smooth(bgB);
+  function bgAt(a,xx,yy){var fx=Math.min(bw-1,Math.max(0,xx/B-0.5)),fy=Math.min(bh-1,Math.max(0,yy/B-0.5)),x0=Math.floor(fx),y0=Math.floor(fy),x1=Math.min(bw-1,x0+1),y1=Math.min(bh-1,y0+1),tx=fx-x0,ty=fy-y0;
+    return (a[y0*bw+x0]*(1-tx)+a[y0*bw+x1]*tx)*(1-ty)+(a[y1*bw+x0]*(1-tx)+a[y1*bw+x1]*tx)*ty;}
+  // 2) Tỉ lệ sáng so với nền (1 = nền, càng nhỏ càng là mực) + màu đã cân nền
+  var R=new Float32Array(n),CR=new Uint8ClampedArray(n),CG=new Uint8ClampedArray(n),CB=new Uint8ClampedArray(n);
+  for(var y=0;y<h;y++)for(var x3=0;x3<w;x3++){j=y*w+x3;q=j*4;var br=Math.max(1,bgAt(bgR,x3,y)),bg=Math.max(1,bgAt(bgG,x3,y)),bb=Math.max(1,bgAt(bgB,x3,y));
+    var r=p[q]/br,g=p[q+1]/bg,b2=p[q+2]/bb;R[j]=0.299*r+0.587*g+0.114*b2;CR[j]=r*255;CG[j]=g*255;CB[j]=b2*255;}
+  // 3) Ngưỡng tự động theo độ đậm nét mực (phân vị 0.5% tối nhất)
+  var hist=new Uint32Array(256);for(j=0;j<n;j++)hist[Math.min(255,Math.max(0,Math.round(R[j]*200)))]++;
+  var acc=0,p1=1;for(i=0;i<256;i++){acc+=hist[i];if(acc>=n*0.005){p1=i/200;break;}}
+  if(p1>0.82)return ''; // không thấy nét mực
+  var tHi=1-0.38*(1-p1),tLo=1-0.78*(1-p1);
+  var A=new Uint8ClampedArray(n);
+  for(j=0;j<n;j++){var rr=R[j];A[j]=rr>=tHi?0:(rr<=tLo?255:255*(tHi-rr)/(tHi-tLo));}
+  // 4) Bỏ chấm bụi: xoá các cụm mực liền nhau quá nhỏ (nét mảnh nhưng dài vẫn giữ)
+  var A2=new Uint8ClampedArray(A),lab=new Int32Array(n),stack=new Int32Array(n),minArea=Math.max(12,Math.round(n*0.00004));
+  for(j=0;j<n;j++){if(A[j]<=40||lab[j])continue;var sp=0,comp=[];stack[sp++]=j;lab[j]=1;
+    while(sp){var cur=stack[--sp];comp.push(cur);var cy=(cur/w)|0,cx=cur-cy*w;
+      for(var dy3=-1;dy3<=1;dy3++){var ny=cy+dy3;if(ny<0||ny>=h)continue;for(var dx3=-1;dx3<=1;dx3++){var nx=cx+dx3;if(nx<0||nx>=w)continue;var nj=ny*w+nx;if(!lab[nj]&&A[nj]>40){lab[nj]=1;stack[sp++]=nj;}}}}
+    if(comp.length<minArea)for(i=0;i<comp.length;i++)A2[comp[i]]=0;}
+  for(j=0;j<n;j++)if(A2[j]&&A2[j]<=40&&!lab[j])A2[j]=0; // viền mờ lẻ loi
+  // 5) Khung cắt: bỏ 0.05% khối mực rải rác ở mỗi phía (chấm bụi đã lọc ở bước 4)
+  var col=new Float64Array(w),row=new Float64Array(h),S=0;
+  for(y=0;y<h;y++)for(x3=0;x3<w;x3++){var a=A2[y*w+x3];if(a){col[x3]+=a;row[y]+=a;S+=a;}}
+  if(S<255*30)return '';
+  function rng(arr,len){var lim=S*0.0005,c3=0,a1=0,a2=len-1;for(i=0;i<len;i++){c3+=arr[i];if(c3>lim){a1=i;break;}}c3=0;for(i=len-1;i>=0;i--){c3+=arr[i];if(c3>lim){a2=i;break;}}return [a1,a2];}
+  var rx=rng(col,w),ry=rng(row,h),pad=Math.round(Math.max(w,h)*0.01)+4;
+  var minX=Math.max(0,rx[0]-pad),maxX=Math.min(w-1,rx[1]+pad),minY=Math.max(0,ry[0]-pad),maxY=Math.min(h-1,ry[1]+pad);
+  // 6) Ghi ảnh: màu mực đã cân nền, đậm thêm một chút; ngoài khung = trong suốt
+  for(j=0;j<n;j++){q=j*4;var yy2=(j/w)|0,xx2=j-yy2*w;var al=(xx2<minX||xx2>maxX||yy2<minY||yy2>maxY)?0:A2[j];
+    p[q]=CR[j]*0.7;p[q+1]=CG[j]*0.7;p[q+2]=CB[j]*0.7;p[q+3]=al;}
   x.putImageData(d,0,0);
-  var pad=6;minX=Math.max(0,minX-pad);minY=Math.max(0,minY-pad);maxX=Math.min(w-1,maxX+pad);maxY=Math.min(h-1,maxY+pad);
-  var cw=maxX-minX+1,ch=maxY-minY+1,sc=Math.min(1,480/cw,160/ch);
-  var o=document.createElement('canvas');o.width=Math.max(1,Math.round(cw*sc));o.height=Math.max(1,Math.round(ch*sc));
-  o.getContext('2d').drawImage(c,minX,minY,cw,ch,0,0,o.width,o.height);
-  return o.toDataURL('image/png');}
+  var cw=maxX-minX+1,ch=maxY-minY+1,sc=Math.min(1,600/cw,200/ch);
+  var o2=document.createElement('canvas');o2.width=Math.max(1,Math.round(cw*sc));o2.height=Math.max(1,Math.round(ch*sc));
+  var ox=o2.getContext('2d');ox.imageSmoothingQuality='high';ox.drawImage(c,minX,minY,cw,ch,0,0,o2.width,o2.height);
+  return o2.toDataURL('image/png');}
 function saveSigDlg(){var err=document.getElementById('sgErr');err.textContent='';
   var sig=_sgPending||mySig(),title=(document.getElementById('sgTitle').value||'').replace(/\s+/g,' ').trim();
   if(!sig){err.textContent='Vui lòng chọn file hình chữ ký.';return;}
