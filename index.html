@@ -994,7 +994,13 @@ function titleFor(email){var r=sigRec(email);return r?(r.title||''):'';}
 function mySig(){return sigFor(myEmail());}
 function myTitle(){return titleFor(myEmail());}
 /* Xem trước trong form kê đơn (chỉ xem, không sửa) */
-function renderSigUI(){var sg=mySig(),img=document.getElementById('sigImg'),nm=document.getElementById('sigName'),h=document.getElementById('sigHint');
+var _sigWarm={};
+function warmSig(src){if(!src||_sigWarm[src])return;var im=new Image();im.src=src;if(im.decode)im.decode().catch(function(){});_sigWarm[src]=im;}
+function warmAllSigs(){for(var k in _sigMap){if(_sigMap[k]&&_sigMap[k].sig)warmSig(_sigMap[k].sig);}var l=jget(LS_SIG,null);if(l&&l.sig)warmSig(l.sig);}
+function sigPrintNotice(rx){var em=rx?String(rx.docEmail||'').toLowerCase():myEmail();
+  if(rx&&!em){toast('ℹ️ Toa này lưu trước khi có chức năng chữ ký (không ghi bác sĩ kê) nên in không có chữ ký');return;}
+  if(!sigFor(em)){toast(em===myEmail()?'ℹ️ Tài khoản của sếp chưa có chữ ký — bấm ✍️ Chữ ký trên thanh trên cùng để tải lên':'ℹ️ Bác sĩ kê toa này ('+em+') chưa tải chữ ký nên chỗ ký để trống');}}
+function renderSigUI(){warmAllSigs();var sg=mySig(),img=document.getElementById('sigImg'),nm=document.getElementById('sigName'),h=document.getElementById('sigHint');
   if(img){if(sg){img.src=sg;img.style.display='';}else{img.removeAttribute('src');img.style.display='none';}}
   if(nm)nm.textContent=sg?myTitle():'';if(h)h.style.display=sg?'none':'';}
 function openSigDlg(){
@@ -2001,11 +2007,13 @@ function buildPrintView(){
   h+=`<div class="pv-sign"><div class="pv-date">Ngày ${d.getDate()} tháng ${d.getMonth()+1} năm ${d.getFullYear()}</div><div class="pv-role">Bác sĩ khám bệnh</div>${_sig?`<div class="pv-space pv-sigimg"><img src="${_sig}" alt=""></div>`:'<div class="pv-space"></div>'}<div class="pv-doc">${_sig?esc(_sigT):''}</div></div></div>`;
   $('printView').innerHTML=h;
 }
-function doPrint(){_pvData=null;buildPrintView();window.print();}
+var _pvJust=false,_pvJustT=null;
+function markPv(){_pvJust=true;clearTimeout(_pvJustT);_pvJustT=setTimeout(function(){_pvJust=false;},3000);}
+function doPrint(){_pvData=null;buildPrintView();markPv();sigPrintNotice(null);window.print();}
 /* In một toa đã lưu mà KHÔNG thay đổi đơn đang kê trên form */
-function printSavedRx(id){var rx=rxAll.find(function(x){return x.id===id;});if(!rx)return;var go=function(){_pvData=rx;buildPrintView();window.print();};var em=String(rx.docEmail||'').toLowerCase();if(em&&em!=='local'&&!_sigMap[em]&&typeof _db!=='undefined'&&_db){var done=false;var fin=function(){if(!done){done=true;go();}};setTimeout(fin,2500);_db.collection('perms').doc(em).get().then(function(sn){var v=sn.exists?(sn.data()||{}):{};if(v.sig)_sigMap[em]={sig:v.sig,title:v.docTitle||''};}).catch(function(){}).then(fin);return;}go();}
-window.addEventListener('afterprint',function(){_pvData=null;});
-window.addEventListener('beforeprint',buildPrintView);
+function printSavedRx(id){var rx=rxAll.find(function(x){return x.id===id;});if(!rx)return;var go=function(){_pvData=rx;buildPrintView();markPv();sigPrintNotice(rx);window.print();};var em=String(rx.docEmail||'').toLowerCase();if(em&&em!=='local'&&!_sigMap[em]&&typeof _db!=='undefined'&&_db){var done=false;var fin=function(){if(!done){done=true;go();}};setTimeout(fin,2500);_db.collection('perms').doc(em).get().then(function(sn){var v=sn.exists?(sn.data()||{}):{};if(v.sig)_sigMap[em]={sig:v.sig,title:v.docTitle||''};}).catch(function(){}).then(fin);return;}go();}
+window.addEventListener('afterprint',function(){_pvData=null;_pvJust=false;});
+window.addEventListener('beforeprint',function(){if(_pvJust)return;buildPrintView();});
 
 /* Kéo chỉnh độ rộng cột bảng thuốc */
 function initColResizeFor(sel,key){
