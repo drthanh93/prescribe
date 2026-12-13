@@ -405,6 +405,11 @@
     <h2>✍️ Chữ ký bác sĩ</h2>
     <div class="login-sub" id="sgSub"></div>
     <div class="sg-prev" id="sgPrev">Chưa có chữ ký</div>
+    <div id="sgLvBox" style="display:none;text-align:left;font-size:12px;color:#33475b;margin:2px 0 8px">
+      <div style="display:flex;justify-content:space-between"><span>Giữ nhiều nét</span><b>Mức xoá nền: <span id="sgLvV">0</span></b><span>Xoá nền mạnh</span></div>
+      <input type="range" id="sgLv" min="-3" max="3" step="1" value="0" oninput="onSigLevel(this.value)" style="width:100%;padding:0;margin:4px 0 0">
+      <div style="color:#7a8aa0">Nếu còn vệt nền → kéo sang phải. Nếu nét ký bị mất → kéo sang trái.</div>
+    </div>
     <label for="sgFile" class="sg-pick" id="sgPickLbl">📁 Chọn file hình chữ ký</label>
     <input type="file" id="sgFile" accept="image/*" style="display:none" onchange="onSigPick(this)">
     <div class="sg-lbl">Học vị và họ tên bác sĩ <span style="color:#c62828">*</span></div>
@@ -1011,7 +1016,9 @@ function openSigDlg(){
   sgPreview(mySig());
   document.getElementById('sgDel').style.display=mySig()?'':'none';
   document.getElementById('sigOverlay').style.display='flex';}
-function closeSigDlg(){var o=document.getElementById('sigOverlay');if(o)o.style.display='none';_sgPending='';}
+var _sgImg=null;
+function closeSigDlg(){var o=document.getElementById('sigOverlay');if(o)o.style.display='none';_sgPending='';_sgImg=null;var lb=document.getElementById('sgLvBox');if(lb)lb.style.display='none';}
+function onSigLevel(v){var vv=document.getElementById('sgLvV');if(vv)vv.textContent=(v>0?'+':'')+v;if(!_sgImg)return;var data='';try{data=processSig(_sgImg,v);}catch(e){}var err=document.getElementById('sgErr');if(!data){if(err)err.textContent='Ở mức này không còn nét ký — kéo thanh sang trái.';return;}if(err)err.textContent='';_sgPending=data;sgPreview(data);}
 function sgPreview(src){var b=document.getElementById('sgPrev'),l=document.getElementById('sgPickLbl');
   b.innerHTML=src?'<img alt="Chữ ký">':'Chưa có chữ ký';if(src)b.querySelector('img').src=src;
   if(l)l.textContent=src?'📁 Chọn file hình khác':'📁 Chọn file hình chữ ký';}
@@ -1019,14 +1026,14 @@ function onSigPick(inp){var f=inp.files&&inp.files[0];inp.value='';if(!f)return;
   if(!/^image\//i.test(f.type||'')){err.textContent='Chỉ được chọn file HÌNH (JPG, PNG…) cho chữ ký.';return;}
   if(f.size>15*1024*1024){err.textContent='File hình quá lớn (tối đa 15 MB).';return;}
   var url=URL.createObjectURL(f),im=new Image();
-  im.onload=function(){URL.revokeObjectURL(url);var data='';try{data=processSig(im);}catch(e){}
+  im.onload=function(){URL.revokeObjectURL(url);_sgImg=im;var lvI=document.getElementById('sgLv');if(lvI)lvI.value=0;var vv=document.getElementById('sgLvV');if(vv)vv.textContent='0';var lb=document.getElementById('sgLvBox');if(lb)lb.style.display='';var data='';try{data=processSig(im,0);}catch(e){}
     if(!data){err.textContent='Không thấy nét chữ ký trong hình — hãy chụp chữ ký mực đậm trên nền giấy trắng.';return;}
     _sgPending=data;sgPreview(data);var t=document.getElementById('sgTitle');if(t&&!t.value.trim())t.focus();};
   im.onerror=function(){URL.revokeObjectURL(url);err.textContent='Không mở được file hình này.';};
   im.src=url;}
 /* Làm sạch hình chữ ký: ước lượng nền theo từng vùng (xử lý bóng, giấy ngả màu, sáng không đều),
    tự chọn ngưỡng theo độ đậm nét mực → nền trong suốt, bỏ chấm bụi, cắt sát nét ký, thu nhỏ (PNG) */
-function processSig(im){
+function processSig(im,lv){lv=Math.max(-3,Math.min(3,Number(lv)||0));
   var W=im.naturalWidth||im.width,H=im.naturalHeight||im.height;if(!W||!H)return '';
   var k=Math.min(1,1400/Math.max(W,H)),w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k)),n=w*h;
   var c=document.createElement('canvas');c.width=w;c.height=h;var x=c.getContext('2d');
@@ -1055,15 +1062,18 @@ function processSig(im){
   var hist=new Uint32Array(256);for(j=0;j<n;j++)hist[Math.min(255,Math.max(0,Math.round(R[j]*200)))]++;
   var acc=0,p1=1;for(i=0;i<256;i++){acc+=hist[i];if(acc>=n*0.005){p1=i/200;break;}}
   if(p1>0.82)return ''; // không thấy nét mực
-  var tHi=1-0.38*(1-p1),tLo=1-0.78*(1-p1);
+  var f1=1-p1,tHi=1-(0.38+0.08*lv)*f1,tLo=1-(0.78+0.05*lv)*f1;
   var A=new Uint8ClampedArray(n);
   for(j=0;j<n;j++){var rr=R[j];A[j]=rr>=tHi?0:(rr<=tLo?255:255*(tHi-rr)/(tHi-tLo));}
   // 4) Bỏ chấm bụi: xoá các cụm mực liền nhau quá nhỏ (nét mảnh nhưng dài vẫn giữ)
   var A2=new Uint8ClampedArray(A),lab=new Int32Array(n),stack=new Int32Array(n),minArea=Math.max(12,Math.round(n*0.00004));
-  for(j=0;j<n;j++){if(A[j]<=40||lab[j])continue;var sp=0,comp=[];stack[sp++]=j;lab[j]=1;
+  var maxW=Math.max(14,Math.round(Math.max(w,h)*0.022));
+  for(j=0;j<n;j++){if(A[j]<=40||lab[j])continue;var sp=0,comp=[],edge=0;stack[sp++]=j;lab[j]=1;
     while(sp){var cur=stack[--sp];comp.push(cur);var cy=(cur/w)|0,cx=cur-cy*w;
+      if(cx===0||cy===0||cx===w-1||cy===h-1||A[cur-1]<=40||A[cur+1]<=40||A[cur-w]<=40||A[cur+w]<=40)edge++;
       for(var dy3=-1;dy3<=1;dy3++){var ny=cy+dy3;if(ny<0||ny>=h)continue;for(var dx3=-1;dx3<=1;dx3++){var nx=cx+dx3;if(nx<0||nx>=w)continue;var nj=ny*w+nx;if(!lab[nj]&&A[nj]>40){lab[nj]=1;stack[sp++]=nj;}}}}
-    if(comp.length<minArea)for(i=0;i<comp.length;i++)A2[comp[i]]=0;}
+    var thick=2*comp.length/Math.max(1,edge); // bề dày ước lượng của cụm
+    if(comp.length<minArea||thick>maxW)for(i=0;i<comp.length;i++)A2[comp[i]]=0;}
   for(j=0;j<n;j++)if(A2[j]&&A2[j]<=40&&!lab[j])A2[j]=0; // viền mờ lẻ loi
   // 5) Khung cắt: bỏ 0.05% khối mực rải rác ở mỗi phía (chấm bụi đã lọc ở bước 4)
   var col=new Float64Array(w),row=new Float64Array(h),S=0;
@@ -2047,12 +2057,12 @@ function buildPrintView(){
   $('printView').innerHTML=h;
 }
 var _pvJust=false,_pvJustT=null;
-function markPv(){_pvJust=true;clearTimeout(_pvJustT);_pvJustT=setTimeout(function(){_pvJust=false;},3000);}
+function markPv(){_pvJust=true;clearTimeout(_pvJustT);_pvJustT=setTimeout(function(){_pvJust=false;},60000);}
 function doPrint(){_pvData=null;buildPrintView();markPv();sigPrintNotice(null);window.print();}
 /* In một toa đã lưu mà KHÔNG thay đổi đơn đang kê trên form */
-function printSavedRx(id){var rx=rxAll.find(function(x){return x.id===id;});if(!rx)return;var go=function(){_pvData=rx;buildPrintView();markPv();sigPrintNotice(rx);window.print();};var em=String(rx.docEmail||'').toLowerCase();if(em&&em!=='local'&&!_sigMap[em]&&typeof _db!=='undefined'&&_db){var done=false;var fin=function(){if(!done){done=true;go();}};setTimeout(fin,2500);_db.collection('perms').doc(em).get().then(function(sn){var v=sn.exists?(sn.data()||{}):{};if(v.sig)_sigMap[em]={sig:v.sig,title:v.docTitle||''};}).catch(function(){}).then(fin);return;}go();}
-window.addEventListener('afterprint',function(){_pvData=null;_pvJust=false;});
-window.addEventListener('beforeprint',function(){if(_pvJust)return;buildPrintView();});
+function printSavedRx(id){var rx=rxAll.find(function(x){return x.id===id;});if(!rx)return;_pvData=rx;buildPrintView();markPv();sigPrintNotice(rx);window.print();var em=String(rx.docEmail||'').toLowerCase();if(em&&em!=='local'&&!_sigMap[em]&&typeof _db!=='undefined'&&_db){_db.collection('perms').doc(em).get().then(function(sn){var v=sn.exists?(sn.data()||{}):{};if(v.sig){_sigMap[em]={sig:v.sig,title:v.docTitle||''};warmSig(v.sig);}}).catch(function(){});}}
+window.addEventListener('afterprint',function(){});
+window.addEventListener('beforeprint',function(){if(_pvJust)return;_pvData=null;buildPrintView();});
 
 /* Kéo chỉnh độ rộng cột bảng thuốc */
 function initColResizeFor(sel,key){
