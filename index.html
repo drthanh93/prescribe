@@ -1661,7 +1661,7 @@ function showBanner(){
   const b=$('ptBanner');
   if(!currentPatientId){b.classList.remove('show');return;}
   const p=patients.find(x=>x.id===currentPatientId);if(!p){b.classList.remove('show');return;}
-  const cnt=rxAll.filter(r=>r.patientId===currentPatientId).length;
+  const _un=unpaidRxSet();const cnt=rxAll.filter(r=>r.patientId===currentPatientId&&rxPaid(r,_un)).length;
   $('bannerName').textContent=p.name+(p.year?' ('+p.year+')':'');
   $('bannerMeta').textContent=' — '+cnt+' lần khám đã lưu';
   b.classList.add('show');
@@ -1818,7 +1818,7 @@ function saveRx(){
   rx.patientId=pid;rx.attN=curAtt.length;rx.docEmail=myEmail();
   const eidx=editingRxId?rxAll.findIndex(r=>r.id===editingRxId):-1;
   if(eidx>=0){
-    rx.id=editingRxId;if(localYMD(rxAll[eidx].date)===localYMD(rx.date))rx.date=rxAll[eidx].date;rxAll[eidx]=rx;
+    rx.id=editingRxId;if(localYMD(rxAll[eidx].date)===localYMD(rx.date))rx.date=rxAll[eidx].date;['dispensed','payDate','noteEditTs'].forEach(function(k){if(rxAll[eidx][k]!==undefined)rx[k]=rxAll[eidx][k];});rxAll[eidx]=rx;
     idbPut(rx.id,curAtt.slice()).catch(()=>{});
     var _lnkE=receptions.some(function(x){return x.rxId===editingRxId;});
     saveRxAll();savePatients();showBanner();releaseLock();_curReception=null;
@@ -1897,7 +1897,11 @@ let _statMonth=null;
 function ymOf(iso){return (iso||'').slice(0,7);}
 function dayOf(iso){const d=new Date(iso);return isNaN(d)?0:d.getDate();}
 function effMode(r){if(r&&r.mode)return r.mode;var p=patients.find(function(x){return x.id===(r&&r.patientId);});return (p&&p.mode)||'pk';}
-function modeRx(){return rxAll.filter(function(r){return effMode(r)===curMode&&r.dispensed!==false;});}
+/* Toa chỉ tính là "đã lưu vào hồ sơ bệnh nhân" khi đã bấm thành tiền bên Phát thuốc:
+   toa có cờ dispensed=false, hoặc còn phiếu tiếp nhận gắn toa đó mà chưa phát thuốc → CHƯA vào hồ sơ */
+function unpaidRxSet(){var o={};receptions.forEach(function(x){if(x.rxId&&!x.dispensed)o[x.rxId]=1;});return o;}
+function rxPaid(r,un){un=un||unpaidRxSet();return r.dispensed!==false&&!un[r.id];}
+function modeRx(){var un=unpaidRxSet();return rxAll.filter(function(r){return effMode(r)===curMode&&rxPaid(r,un);});}
 function firstVisitMap(){const m={};modeRx().forEach(r=>{const k=r.patientId||('n:'+(r.name||''));const d=(r.date||'');if(!m[k]||d<m[k])m[k]=d;});return m;}
 function rxMoney(r){return (r.items||[]).reduce((s,it)=>s+(Number(it.qty)||0)*(Number(it.price)||0),0);}
 function monthTotals(ym){const fv=firstVisitMap();let visits=0,neu=0,re=0,money=0;const pts=new Set();modeRx().forEach(r=>{if(ymOf(r.payDate||r.date)===ym)money+=rxMoney(r);if(ymOf(r.date)!==ym)return;visits++;pts.add(r.patientId||('n:'+(r.name||'')));const k=r.patientId||('n:'+(r.name||''));if((r.date||'')===fv[k])neu++;else re++;});return {visits,neu,re,money,pts:pts.size};}
@@ -2015,7 +2019,7 @@ function refreshRowSelects(){buildDrugDatalist();document.querySelectorAll('#rxB
 
 /* ===== Bệnh nhân ===== */
 function visitInfo(pid){
-  const rxs=rxAll.filter(r=>r.patientId===pid&&r.dispensed!==false).sort((a,b)=>new Date(b.date)-new Date(a.date));
+  const _un=unpaidRxSet();const rxs=rxAll.filter(r=>r.patientId===pid&&rxPaid(r,_un)).sort((a,b)=>new Date(b.date)-new Date(a.date));
   const last=rxs[0]?rxs[0].date:null;
   // ngày tái khám = follow gần nhất (đơn mới nhất có follow)
   let next="";for(const r of rxs){if(r.follow){next=r.follow;break;}}
