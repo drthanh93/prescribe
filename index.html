@@ -247,6 +247,7 @@
   #rxCard.rx-view td.idx{pointer-events:none;cursor:default;}
   #rxCard.rx-view input:disabled,#rxCard.rx-view select:disabled,#rxCard.rx-view textarea:disabled{background:#f7f9fc;color:#1a2433;opacity:1;-webkit-text-fill-color:#1a2433;}
   #rxCard.rx-view .att-item.old .att-del{display:none;}
+  #rxCard.rx-view #rxNote{background:#fffdf5;border-color:#f0c36d;box-shadow:0 0 0 2px rgba(240,195,109,.25);}
   .snav-btn.locked{opacity:.45;cursor:not-allowed;}
   .snav-btn.locked:hover{background:transparent;}
   .role-tag{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;}
@@ -1253,25 +1254,30 @@ function delSig(){if(!confirm('Xoá chữ ký của tài khoản này?\nCác toa
   var ok=function(){renderSigUI();closeSigDlg();toast('Đã xoá chữ ký');};
   if(e==='local'||typeof _db==='undefined'||!_db){jset(LS_SIG,null);ok();return;}
   _db.collection('perms').doc(e).set({sig:'',docTitle:'',sigTs:Date.now()},{merge:true}).then(function(){delete _sigMap[e];ok();}).catch(function(x){toast('Lỗi xoá chữ ký: '+((x&&x.code)||''));});}
-/* ===== Mở lại toa từ hồ sơ bệnh nhân: CHỈ XEM, chỉ được tải thêm kết quả xét nghiệm ===== */
-var _rxView=null,_rxViewBypass=false,_attSaveT=null;
+/* ===== Mở lại toa từ hồ sơ bệnh nhân: CHỈ XEM, chỉ được tải thêm kết quả xét nghiệm và sửa Ghi chú ===== */
+var _rxView=null,_rxViewBypass=false,_attSaveT=null,_noteSaveT=null;
 function setRxReadonly(on){var card=document.getElementById('rxCard');if(!card)return;card.classList.toggle('rx-view',!!on);
-  card.querySelectorAll('input,textarea,select').forEach(function(el){if(el.id==='attInput')return;if(on){el.disabled=true;}else if(el.dataset.rv!=='1'){el.disabled=false;}});
+  card.querySelectorAll('input,textarea,select').forEach(function(el){if(el.id==='attInput'||el.id==='rxNote')return;if(on){el.disabled=true;}else if(el.dataset.rv!=='1'){el.disabled=false;}});
   var bk=document.getElementById('rxBackBtn');if(bk)bk.textContent=on?'← Hồ sơ bệnh nhân':'← Danh sách bệnh nhân';
   if(!on&&typeof recalc==='function')recalc();}
-function exitRxView(){if(!_rxView)return;_rxView=null;clearTimeout(_attSaveT);setRxReadonly(false);var b=document.getElementById('rxViewBanner');if(b)b.innerHTML='';}
+function exitRxView(){if(!_rxView)return;flushViewNote();_rxView=null;clearTimeout(_attSaveT);setRxReadonly(false);var b=document.getElementById('rxViewBanner');if(b)b.innerHTML='';}
 function viewRx(id,pid){var rx=rxAll.find(function(x){return x.id===id;});if(!rx)return;
   exitRxView();_rxViewBypass=true;var ok=_rxPrintOK;_rxPrintOK=true;try{loadRx(id);}finally{_rxPrintOK=ok;_rxViewBypass=false;}
   _rxView={id:id,pid:pid||rx.patientId||null,base:Infinity,ready:false};
   setRxReadonly(true);_tab='patients';document.querySelectorAll('#sideNav .snav-btn').forEach(function(x){x.classList.toggle('active',x.dataset.tab==='patients');});
   document.querySelectorAll('#rxBody .drugnote').forEach(function(n){if(n.value.trim())n.style.display='';});
-  var b=document.getElementById('rxViewBanner');if(b)b.innerHTML='👁️ <b>Đang xem toa đã kê ngày '+esc(fmtDate(rx.date))+'</b> — chỉ xem, không sửa được.<br>📎 Có thể <b>tải thêm kết quả xét nghiệm</b> để theo dõi (tự lưu vào toa này).';
+  var b=document.getElementById('rxViewBanner');if(b)b.innerHTML='👁️ <b>Đang xem toa đã kê ngày '+esc(fmtDate(rx.date))+'</b> — chỉ xem, không sửa thuốc được.<br>📎 Có thể <b>tải thêm kết quả xét nghiệm</b> và ✏️ <b>sửa Ghi chú</b> (tự lưu vào toa này).';
   idbGet(id).then(function(f){if(!_rxView||_rxView.id!==id)return;curAtt=f||[];_rxView.base=curAtt.length;_rxView.ready=true;renderAtt();}).catch(function(){if(_rxView&&_rxView.id===id){curAtt=[];_rxView.base=0;_rxView.ready=true;renderAtt();}});
   window.scrollTo(0,0);}
 function persistViewAtt(){clearTimeout(_attSaveT);_attSaveT=setTimeout(function(){if(!_rxView)return;var rx=rxAll.find(function(x){return x.id===_rxView.id;});if(!rx)return;
   idbPut(rx.id,curAtt.slice()).catch(function(){});rx.attN=curAtt.length;saveRxAll();toast('📎 Đã lưu kết quả xét nghiệm vào toa ngày '+fmtDate(rx.date));},400);}
+/* Sửa Ghi chú khi đang xem toa cũ: tự lưu (sau 0,8 giây ngừng gõ, hoặc khi rời/in toa) */
+function saveViewNote(quiet){clearTimeout(_noteSaveT);_noteSaveT=null;if(!_rxView)return;var rx=rxAll.find(function(x){return x.id===_rxView.id;});var el=document.getElementById('rxNote');if(!rx||!el)return;
+  if((rx.note||'')===el.value)return;rx.note=el.value;rx.noteEditTs=Date.now();saveRxAll();if(!quiet)toast('✏️ Đã lưu ghi chú vào toa ngày '+fmtDate(rx.date));}
+function flushViewNote(){if(_noteSaveT)saveViewNote(true);}
+document.addEventListener('input',function(e){if(e.target&&e.target.id==='rxNote'&&_rxView){clearTimeout(_noteSaveT);_noteSaveT=setTimeout(function(){saveViewNote(false);},800);}});
 function rxBack(){if(_rxView){var pid=_rxView.pid;exitRxView();showTab('patients');if(pid&&typeof openPatientDetail==='function')openPatientDetail(pid);return;}showTab('prescribe');}
-function printCurrentRx(){if(_rxView){printSavedRx(_rxView.id);return;}doPrint();}
+function printCurrentRx(){if(_rxView){flushViewNote();printSavedRx(_rxView.id);return;}doPrint();}
 (function(){
   // Rời chế độ xem khi bắt đầu kê/sửa toa khác
   ['newRx','loadRx','copyRx','prescribeRec','reexam','newRxFor'].forEach(function(n){var f=window[n];if(typeof f!=='function')return;window[n]=function(){if(!_rxViewBypass)exitRxView();return f.apply(this,arguments);};});
@@ -1694,7 +1700,10 @@ function renderRevisitList(q){q=(q||'').toLowerCase().trim();var box=$('revisitL
 function pickRevisit(pid){var p=patients.find(function(x){return x.id===pid;});if(!p)return;closeModal('revisitOverlay');openRecForm(null);$('recfName').value=p.name||'';$('recfYear').value=p.year||'';$('recfSex').value=p.sex||'Nam';$('recfAddr').value=p.addr||'';$('recfPhone').value=p.phone||'';$('recFormTitle').textContent='PHIẾU TÁI KHÁM';toast('Tái khám: '+(p.name||''));}
 function editRec(id,f,v){var r=receptions.find(function(x){return x.id===id;});if(r){r[f]=(typeof v==='string')?v.trim():v;saveReceptions();}}
 function delRec(id){var r=receptions.find(function(x){return x.id===id;});if(r&&confirm('Xóa phiếu khám của '+(r.name||'(chưa tên)')+'?')){receptions=receptions.filter(function(x){return x.id!==id;});saveReceptions();renderReception();if(_tab==='prescribe')renderKeList();}}
-function renderKeList(){var box=$('keListBody');if(!box)return;var list=todayRec().filter(function(r){return !r.dispensed;});box.innerHTML=list.map(function(r,i){var _lk=lockedByOther(r);var done=_lk?('<span style="color:#e65100;font-weight:700">🔒 '+esc(r.lockedBy)+'</span>'):(r.rxId?'<span style="color:#2e7d32;font-weight:600">✅ Đã kê</span>':'<span style="color:#c62828">Chưa kê</span>');return '<tr class="kel-row">'+
+function renderKeList(){var box=$('keListBody');if(!box)return;var _t=todayISO();
+  // Hôm nay: chưa phát thuốc. Ngày trước: đã kê toa nhưng CHƯA bấm thành tiền bên Phát thuốc → vẫn giữ lại
+  var old=receptions.filter(function(r){return (r.mode||'pk')===curMode&&r.rxId&&!r.dispensed&&(r.date||'').slice(0,10)<_t;}).sort(function(a,b){return (a.date||'').localeCompare(b.date||'')||recTs(a)-recTs(b);});
+  var list=old.concat(todayRec().filter(function(r){return !r.dispensed;}));box.innerHTML=list.map(function(r,i){var _lk=lockedByOther(r);var done=_lk?('<span style="color:#e65100;font-weight:700">🔒 '+esc(r.lockedBy)+'</span>'):(r.rxId?'<span style="color:#2e7d32;font-weight:600">✅ Đã kê</span>':'<span style="color:#c62828">Chưa kê</span>');var _d0=(r.date||'').slice(0,10);if(_d0&&_d0<_t)done+='<div style="margin-top:3px"><span class="badge over" style="white-space:normal;line-height:1.35;display:inline-block" title="Toa ngày trước, chưa thu tiền bên Phát thuốc">Kê '+esc(fmtDate(_d0))+'<br>chưa thu tiền</span></div>';return '<tr class="kel-row">'+
   '<td style="text-align:center">'+(i+1)+'</td>'+
   '<td><b>'+esc((r.name||'(chưa tên)').toUpperCase())+'</b></td>'+
   '<td>'+esc(r.year||'')+'</td>'+
