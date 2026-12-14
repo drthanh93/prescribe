@@ -504,6 +504,11 @@
     .th-mini{height:80px;}
   }
   @media print{#themeOverlay{display:none!important;}}
+  #themeBtn{width:36px;height:36px;padding:0!important;border-radius:50%!important;font-size:18px!important;line-height:36px;display:inline-flex;align-items:center;justify-content:center;flex:none;
+    background:rgba(255,255,255,.14)!important;border:1px solid rgba(255,255,255,.45)!important;box-shadow:none!important;cursor:pointer;transition:transform .2s,background .15s;}
+  #themeBtn:hover{background:rgba(255,255,255,.28)!important;transform:rotate(-15deg) scale(1.08);}
+  @media (max-width:820px){.topbar h1{flex:1 1 auto!important;}#themeBtn{width:34px;height:34px;}}
+
 </style>
 </head>
 <body>
@@ -570,13 +575,13 @@
 </div>
 
 <div class="topbar">
+  <button id="themeBtn" onclick="openTheme()" title="Đổi giao diện màu" aria-label="Đổi giao diện màu">🎨</button>
   <h1>💊 Phần mềm kê toa thuốc</h1>
   <span id="userInfo" style="display:none;font-size:13px;font-weight:600;color:#0d47a1;background:#e3f0ff;padding:6px 12px;border-radius:8px;">👤 <span id="userEmail"></span><span id="userRole"></span></span>
   <button id="cloudBtn" onclick="cloudLogout()" class="ghost" style="background:#ffdede;color:#c62828;border:1px solid #ef9a9a;font-weight:700;">🔓 Đăng xuất</button>
   <button id="sigBtn" onclick="openSigDlg()" class="ghost" style="background:#eef4ff;color:#0d47a1;border:1px solid #90caf9;font-weight:700;">✍️ Chữ ký</button>
   <button id="pwBtn" onclick="openChangePw()" class="ghost" style="background:#fff4d6;color:#8a5a00;border:1px solid #f0c36d;font-weight:700;">🔑 Đổi mật khẩu</button>
   <button onclick="openProto()" class="ghost" style="margin-left:auto">🧩 Phác đồ</button>
-  <button onclick="openTheme()" class="ghost">🎨 Giao diện</button>
   <button onclick="exportData()" class="ghost">⬇️ Sao lưu</button>
   <label for="impInput" class="tbtn">⬆️ Nhập</label>
   <input type="file" id="impInput" accept="application/json,.json" style="display:none" onchange="importData(this)">
