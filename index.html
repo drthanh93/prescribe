@@ -2222,22 +2222,22 @@ const ADD_DRUGS_2612=[
  {k:['fatelmed'],name:'Fatelmed',hc:'Fexofenadin',ham:'180 mg',dbc:'Viên nén bao phim',ct:'Fremed',price:1900},
  {k:['bastinfast'],name:'Bastinfast',hc:'Ebastin',ham:'10 mg',dbc:'Viên nén',ct:'Agimexpharm',price:4500},
  {k:['daivonex'],name:'Daivonex',hc:'Calcipotriol',ham:'50 mcg/g (tuýp 30 g)',dbc:'Thuốc mỡ bôi da',ct:'LEO Pharma',price:310000},
- {k:['xamiol'],name:'Xamiol',hc:'Calcipotriol + Betamethason dipropionat',ham:'50 mcg/g + 0,5 mg/g (lọ 15 g)',dbc:'Gel bôi da đầu',ct:'LEO Pharma',price:0},
+ {k:['xamiol'],name:'Xamiol',hc:'Calcipotriol + Betamethason dipropionat',ham:'50 mcg/g + 0,5 mg/g (lọ 15 g)',dbc:'Gel bôi da đầu',ct:'LEO Pharma',price:290000},
  {k:['asosalic'],name:'Asosalic',hc:'Betamethason dipropionat + Acid salicylic',ham:'0,05% + 3% (tuýp 30 g)',dbc:'Thuốc mỡ bôi da',ct:'Replek',price:119000},
- {k:['paroxetin'],n:'20',name:'Paroxetine',hc:'Paroxetin',ham:'20 mg',dbc:'Viên nén bao phim',ct:'',price:6000},
+ {k:['paroxetin'],n:'20',name:'Paroxetine',hc:'Paroxetin',ham:'20 mg',dbc:'Viên nén bao phim',ct:'Sandoz',price:6000},
  {k:['sulpirid'],n:'50',name:'Sulpiride',hc:'Sulpirid',ham:'50 mg',dbc:'Viên nang cứng',ct:'Stella',price:1200},
- {k:['quetiapin'],n:'100',name:'Quetiapine',hc:'Quetiapin',ham:'100 mg',dbc:'Viên nén bao phim',ct:'',price:9300},
+ {k:['quetiapin'],n:'100',name:'Quetiapine',hc:'Quetiapin',ham:'100 mg',dbc:'Viên nén bao phim',ct:'Davipharm',price:9300},
  {k:['zopiclon','zopistad'],n:'7',name:'Zopistad (Zopiclone)',hc:'Zopiclon',ham:'7,5 mg',dbc:'Viên nén bao phim',ct:'Stella',price:2300},
- {k:['ilko'],n:'480',name:'Ilko',hc:'',ham:'480 mg',dbc:'Viên',ct:'',price:0}
+ {k:['ilko'],n:'480',name:'Ilko',hc:'Cao Ginkgo biloba',ham:'480 mg',dbc:'Viên nén bao phim',ct:'Young Il Pharm (Hàn Quốc)',price:0}
 ];
-function ensureDrugs2612(){if(jget('rx_add_2612_v1',false))return false;
+function ensureDrugs2612(){if(jget('rx_add_2612_v2',false))return false;
   const nz=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d');
   let ch=false;
   ADD_DRUGS_2612.forEach(r=>{
     const hit=drugs.find(d=>{if((d.kho||'pk')!=='pk')return false;const t=nz(d.name+' '+(d.hc||''));if(!r.k.some(k=>t.includes(k)))return false;return !r.n||nz(d.name+' '+(d.ham||'')).replace(/,/g,'.').includes(r.n);});
-    if(hit){if(!(Number(hit.price)>0)&&r.price){hit.price=r.price;ch=true;}if(!hit.hc&&r.hc){hit.hc=r.hc;ch=true;}return;}
+    if(hit){if(!(Number(hit.price)>0)&&r.price){hit.price=r.price;ch=true;}['hc','ham','dbc','ct'].forEach(f=>{if(!String(hit[f]||'').trim()&&r[f]){hit[f]=r[f];ch=true;}});if(!hit.kho){hit.kho='pk';ch=true;}return;}
     drugs.push({name:r.name,price:r.price,kho:'pk',hc:r.hc,ham:r.ham,dbc:r.dbc,ct:r.ct});ch=true;});
-  jset('rx_add_2612_v1',true);
+  jset('rx_add_2612_v2',true);
   if(ch){saveDrugs();if(typeof buildIndex==='function')buildIndex();if(typeof renderKhoBars==='function')renderKhoBars();if(typeof renderDrugList==='function'&&typeof _tab!=='undefined'&&_tab==='drugs')renderDrugList();}
   return ch;}
 function applyCloud(key,list){
