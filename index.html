@@ -563,6 +563,7 @@
     <div id="pwErr" class="login-err"></div>
   </div>
 </div>
+<div id="saveErrBar" style="display:none;position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:10002;max-width:92vw;background:#c62828;color:#fff;padding:10px 14px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.35);font-weight:700;font-family:'Segoe UI',Arial,sans-serif;line-height:1.4"><span id="saveErrMsg"></span> <button onclick="cloudRetryAll()" style="margin-left:8px;background:#fff;color:#c62828;border:0;border-radius:6px;padding:4px 10px;font-weight:700;cursor:pointer">Thử lại</button> <button onclick="document.getElementById('saveErrBar').style.display='none'" style="background:transparent;color:#fff;border:1px solid #fff;border-radius:6px;padding:3px 8px;cursor:pointer">✕</button></div>
 <div id="updBar" style="display:none;position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:10001;background:#2e7d32;color:#fff;padding:10px 18px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.3);font-weight:700;font-family:'Segoe UI',Arial,sans-serif;cursor:pointer" onclick="doAppUpdate()">🔄 Có bản phần mềm mới — bấm để tải lại</div>
 <div id="modeOverlay">
   <div class="mode-card">
@@ -2300,7 +2301,7 @@ function cloudLogin(){
 }
 function cloudLogout(){if(_auth&&confirm('Đăng xuất khỏi tài khoản đám mây?'))_auth.signOut().then(function(){location.reload();});}
 /* ===== Tự kiểm tra bản mới ===== */
-const APP_BUILD='2026-12-11c';
+const APP_BUILD='2026-12-16a';
 let _newBuild=null;
 function checkAppUpdate(){
   if(!/^https?:$/.test(location.protocol))return;
@@ -2361,6 +2362,7 @@ function doChangePw(){
 function startSync(){
   if(_cloudReady)return;_cloudReady=true;
   Object.keys(CLOUD_KEYS).forEach(function(key){
+    if(key==='prescriptions'){rxStart();return;}
     _db.collection('app').doc(key).onSnapshot(function(snap){
       if(snap.metadata.hasPendingWrites)return;
       if(!snap.exists){cloudPush(key);return;}
@@ -2412,10 +2414,129 @@ function applyCloud(key,list){
     if(key==='receptions'){if(typeof renderReception==='function')renderReception();if(typeof renderKeList==='function')renderKeList();if(typeof renderDispense==='function')renderDispense();}
   }catch(e){}
 }
+/* ===== Báo lỗi khi lưu lên đám mây thất bại (12/2026) ===== */
+var _saveFail={},_savePend={};
+const SAVE_NAMES={drugs:'kho thuốc',patients:'bệnh nhân',prescriptions:'toa thuốc',rxMigrate:'chuyển toa sang cách lưu mới',protocols:'phác đồ',approachTopics:'chủ đề tiếp cận',receptions:'tiếp nhận'};
+function cloudErrText(e){var c=(e&&e.code)||'';var m=String((e&&e.message)||'');
+  if(c==='permission-denied')return 'không có quyền ghi (permission-denied)';
+  if(c==='resource-exhausted')return 'vượt hạn mức miễn phí trong ngày (resource-exhausted)';
+  if(c==='invalid-argument'&&/size|bytes|exceeds/i.test(m))return 'dữ liệu vượt giới hạn 1 MB của 1 document';
+  if(c==='unauthenticated')return 'phiên đăng nhập hết hạn, hãy đăng nhập lại';
+  return c||m.slice(0,80)||'lỗi không rõ';}
+function renderSaveBar(){var b=document.getElementById('saveErrBar'),m=document.getElementById('saveErrMsg');if(!b||!m)return;
+  var f=Object.keys(_saveFail),p=Object.keys(_savePend);
+  if(f.length){b.style.background='#c62828';m.textContent='⚠️ LƯU LÊN ĐÁM MÂY THẤT BẠI: '+f.map(function(k){return (SAVE_NAMES[k]||k)+' ('+_saveFail[k]+')';}).join('; ')+'. Dữ liệu mới CHỈ nằm trên máy này, máy khác chưa thấy. Đừng đóng trang, kiểm tra mạng rồi bấm Thử lại.';b.style.display='block';}
+  else if(p.length){b.style.background='#ef6c00';m.textContent='⏳ Chưa lưu được lên đám mây ('+p.map(function(k){return SAVE_NAMES[k]||k;}).join(', ')+'): đang chờ mạng. Đừng đóng trang.';b.style.display='block';}
+  else b.style.display='none';}
+function trackSave(key,pr){var done=false;var t=setTimeout(function(){if(!done){_savePend[key]=1;renderSaveBar();}},15000);
+  return pr.then(function(v){done=true;clearTimeout(t);var had=!!(_saveFail[key]||_savePend[key]);delete _saveFail[key];delete _savePend[key];renderSaveBar();if(had)toast('✅ Đã lưu '+(SAVE_NAMES[key]||key)+' lên đám mây');return v;},
+    function(e){done=true;clearTimeout(t);console.warn('cloud save fail',key,e);delete _savePend[key];_saveFail[key]=cloudErrText(e);renderSaveBar();toast('⚠️ Lưu '+(SAVE_NAMES[key]||key)+' lên đám mây thất bại');});}
+function cloudRetryAll(){var ks=Object.keys(_saveFail).concat(Object.keys(_savePend));if(!ks.length){renderSaveBar();return;}ks.forEach(function(k){if(k==='rxMigrate'){delete _saveFail.rxMigrate;if(_rxLegacyUnsub){_rxLegacyUnsub();_rxLegacyUnsub=null;}_rxMode='init';renderSaveBar();rxStart();return;}cloudPush(k);});toast('Đang thử lưu lại…');}
+window.addEventListener('beforeunload',function(e){if(Object.keys(_saveFail).length||Object.keys(_savePend).length||(_rxInflight>0)){e.preventDefault();e.returnValue='Dữ liệu chưa lưu lên đám mây';return e.returnValue;}});
 function cloudPush(key){
   if(!CLOUD||!_db)return Promise.resolve();
   const info=CLOUD_KEYS[key];if(!info)return Promise.resolve();
-  return _db.collection('app').doc(key).set({list:info.arr(),ts:Date.now()}).catch(function(){});
+  if(key==='prescriptions'&&_rxMode!=='legacy')return rxPushDiff();
+  return trackSave(key,_db.collection('app').doc(key).set({list:info.arr(),ts:Date.now()}));
+}
+/* ===== Toa thuốc: mỗi toa 1 document trong collection 'rx' (12/2026) =====
+   Trước đây toàn bộ toa nằm trong 1 document app/prescriptions (giới hạn 1 MB ≈ 500 toa).
+   - Document 'rx/<id>' = nội dung toa + sts (giờ máy chủ). Xóa toa = để lại "bia mộ" {_del:true} để máy khác biết mà xóa theo.
+   - Mỗi máy nhớ (localStorage) thời điểm đã đồng bộ, chỉ tải các toa thay đổi sau thời điểm đó → ít lượt đọc (gói Spark 50k/ngày).
+   - Lần đầu: sao lưu document cũ sang app/prescriptions_backup + tải file sao lưu về máy, chép mọi toa cũ sang collection, rồi đánh dấu migrated. */
+const LS_RXSYNC='rx_coll_sync_v1';
+var _rxLegacyUnsub=null,_rxMode='init',_rxH={},_rxSeen=[0,0],_rxUnsub=null,_rxInflight=0;
+function rxStable(v){if(Array.isArray(v))return '['+v.map(rxStable).join(',')+']';if(v&&typeof v==='object')return '{'+Object.keys(v).sort().map(function(k){return JSON.stringify(k)+':'+rxStable(v[k]);}).join(',')+'}';return JSON.stringify(v);}
+function rxHash(o){var s=rxStable(o),h=5381,h2=0;for(var i=0;i<s.length;i++){var c=s.charCodeAt(i);h=((h<<5)+h+c)|0;h2=(h2*31+c)|0;}return (h>>>0).toString(36)+(h2>>>0).toString(36)+s.length.toString(36);}
+function rxClean(r){return JSON.parse(JSON.stringify(r));}
+function rxFromDoc(v){var r={};for(var k in v){if(k!=='sts'&&k!=='_del')r[k]=v[k];}return r;}
+function rxTs(v){var t=v&&v.sts;return (t&&typeof t.seconds==='number')?[t.seconds,t.nanoseconds||0]:null;}
+function rxTsGt(a,b){return a[0]>b[0]||(a[0]===b[0]&&a[1]>b[1]);}
+function rxSaveSync(){jset(LS_RXSYNC,{seen:_rxSeen,h:_rxH});}
+function rxSort(){rxAll.sort(function(a,b){var d=new Date(b.date||0)-new Date(a.date||0);return d||String(b.id||'').localeCompare(String(a.id||''));});}
+function rxAfterApply(){jset(LS_SAVED,rxAll);try{if(typeof buildIndex==='function')buildIndex();if(typeof renderPatientList==='function')renderPatientList();if(typeof updateHistory==='function')updateHistory();if(typeof renderReception==='function')renderReception();if(typeof renderKeList==='function')renderKeList();if(typeof renderDispense==='function')renderDispense();}catch(e){}}
+async function rxStart(){
+  const col=_db.collection('rx');
+  try{
+    const sync=jget(LS_RXSYNC,null);
+    const oldSn=await _db.collection('app').doc('prescriptions').get();
+    const old=oldSn.exists?(oldSn.data()||{}):null;
+    const oldList=(old&&Array.isArray(old.list))?old.list:[];
+    const needMig=!!(old&&oldList.length&&!old.migrated);
+    if(needMig||!sync){
+      if(needMig){
+        // 1) Sao lưu trước khi chuyển: bản sao trên đám mây + file sao lưu tải về máy
+        await _db.collection('app').doc('prescriptions_backup').set({list:oldList,ts:Date.now(),from:old.ts||0,by:((_auth&&_auth.currentUser&&_auth.currentUser.email)||'')});
+        try{if(!jget('rx_coll_mig_dl',false)&&typeof exportData==='function'){jset('rx_coll_mig_dl',true);exportData();}}catch(e){}
+      }
+      // 2) Đọc toàn bộ collection (kể cả toa đã xóa) để không chép trùng / không làm sống lại toa đã xóa
+      const all=await col.get();const have=new Set();all.forEach(function(d){have.add(d.id);});
+      if(needMig){
+        const ST=firebase.firestore.FieldValue.serverTimestamp();
+        const todo=oldList.filter(function(r){return r&&r.id&&!have.has(String(r.id));});
+        for(let i=0;i<todo.length;i+=200){const b=_db.batch();todo.slice(i,i+200).forEach(function(r){b.set(col.doc(String(r.id)),Object.assign(rxClean(r),{sts:ST}));});await b.commit();}
+        await _db.collection('app').doc('prescriptions').set({migrated:true,migratedAt:Date.now(),migratedCount:oldList.length},{merge:true});
+        if(todo.length)toast('☁️ Đã chuyển '+todo.length+' toa sang cách lưu mới (mỗi toa 1 bản ghi)');
+      }
+      // 3) Lấy y hệt đám mây (mirror)
+      const full=needMig?await col.get():all;
+      const list=[];_rxH={};
+      _rxSeen=[0,0];full.forEach(function(d){const v=d.data()||{};const t=rxTs(v);if(t&&rxTsGt(t,_rxSeen))_rxSeen=t;if(v._del)return;const r=rxFromDoc(v);if(!r.id)r.id=d.id;list.push(r);_rxH[String(r.id)]=rxHash(r);});
+      rxAll.length=0;list.forEach(function(r){rxAll.push(r);});rxSort();rxSaveSync();rxAfterApply();
+    }else{_rxH=sync.h||{};_rxSeen=Array.isArray(sync.seen)?sync.seen:[0,0];}
+    _rxMode='coll';_cloudSeen.prescriptions=true;
+    rxListen();
+    rxPushDiff();
+  }catch(e){
+    console.warn('rx collection',e);
+    if(_rxMode==='coll')return;
+    // Không ghi được collection mới (vd. quy tắc bảo mật Firestore chưa cho phép) → tạm dùng cách lưu cũ, báo rõ
+    _rxMode='legacy';
+    _saveFail.rxMigrate=cloudErrText(e)+'; toa vẫn lưu kiểu cũ, giới hạn ~500 toa';renderSaveBar();
+    _rxLegacyUnsub=_db.collection('app').doc('prescriptions').onSnapshot(function(snap){
+      if(snap.metadata.hasPendingWrites)return;
+      if(!snap.exists){cloudPush('prescriptions');return;}
+      const data=snap.data();applyCloud('prescriptions',(data&&Array.isArray(data.list))?data.list:[]);
+    },function(e){console.warn('sync err prescriptions',e);toast('⚠️ Lỗi đồng bộ: '+((e&&e.code)||'network'));});
+  }
+}
+function rxListen(){
+  if(_rxUnsub)_rxUnsub();
+  const since=new firebase.firestore.Timestamp(_rxSeen[0],_rxSeen[1]);
+  _rxUnsub=_db.collection('rx').where('sts','>',since).onSnapshot(function(qs){
+    let ch=false,isNew=false;
+    qs.docChanges().forEach(function(c){
+      if(c.type==='removed')return;
+      const d=c.doc;if(d.metadata.hasPendingWrites)return;
+      const v=d.data()||{};const t=rxTs(v);if(!t)return;if(rxTsGt(t,_rxSeen))_rxSeen=t;
+      const id=d.id;const idx=rxAll.findIndex(function(r){return String(r.id)===id;});
+      if(v._del){delete _rxH[id];if(idx>=0){rxAll.splice(idx,1);ch=true;}return;}
+      const r=rxFromDoc(v);if(!r.id)r.id=id;const hh=rxHash(r);
+      if(idx>=0&&rxHash(rxClean(rxAll[idx]))===hh){_rxH[id]=hh;return;}
+      _rxH[id]=hh;if(idx>=0)rxAll[idx]=r;else{rxAll.unshift(r);isNew=true;}ch=true;
+    });
+    if(isNew)rxSort();
+    rxSaveSync();if(ch)rxAfterApply();
+  },function(e){console.warn('sync err rx',e);toast('⚠️ Lỗi đồng bộ toa: '+((e&&e.code)||'network'));setTimeout(function(){if(_rxMode==='coll')rxListen();},30000);});
+}
+function rxPushDiff(){
+  if(!CLOUD||!_db||_rxMode!=='coll')return Promise.resolve();
+  const col=_db.collection('rx');const ST=firebase.firestore.FieldValue.serverTimestamp();
+  const cur=new Map();rxAll.forEach(function(r){if(!r)return;if(!r.id)r.id='R'+Date.now()+Math.floor(Math.random()*1000);cur.set(String(r.id),r);});
+  const ops=[];
+  cur.forEach(function(r,id){const c=rxClean(r);const hh=rxHash(c);if(_rxH[id]!==hh)ops.push({id:id,data:c,hh:hh,prev:_rxH[id]});});
+  Object.keys(_rxH).forEach(function(id){if(!cur.has(id))ops.push({id:id,del:true,prev:_rxH[id]});});
+  if(!ops.length){if(_saveFail.prescriptions){delete _saveFail.prescriptions;renderSaveBar();}return Promise.resolve();}
+  ops.forEach(function(o){if(o.del)delete _rxH[o.id];else _rxH[o.id]=o.hh;});rxSaveSync();
+  const ps=[];
+  for(let i=0;i<ops.length;i+=200){const part=ops.slice(i,i+200);const b=_db.batch();
+    part.forEach(function(o){b.set(col.doc(o.id),o.del?{id:o.id,_del:true,sts:ST}:Object.assign({},o.data,{sts:ST}));});
+    _rxInflight++;
+    ps.push(b.commit().catch(function(e){
+      // Hoàn lại dấu đã đồng bộ để lần lưu / bấm Thử lại sau sẽ gửi lại
+      part.forEach(function(o){if(o.del)_rxH[o.id]=o.prev||'x';else if(_rxH[o.id]===o.hh){if(o.prev)_rxH[o.id]=o.prev;else delete _rxH[o.id];}});rxSaveSync();throw e;
+    }).finally(function(){_rxInflight--;}));}
+  return trackSave('prescriptions',Promise.all(ps));
 }
 function cloudPushDebounced(key){
   if(!CLOUD||_applying)return;
@@ -2428,8 +2549,10 @@ async function fsMigrate(){if(!(CLOUD&&_db))return;if(jget('rx_fs_mig_v2',false)
   if(nOk)toast('☁️ Đã chuyển '+nOk+' file đính kèm sang lưu trữ mới'+(nLeft?(' · còn '+nLeft+' file chưa có trên máy này'):''));}
 function cloudPushData(obj){
   if(!CLOUD||!_db)return Promise.resolve();
-  const ps=[];for(const key in obj){if(obj[key]!=null)ps.push(_db.collection('app').doc(key).set({list:obj[key],ts:Date.now()}).catch(function(){}));}
-  return Promise.all(ps);
+  const ps=[];for(const key in obj){if(obj[key]==null)continue;
+    if(key==='prescriptions'&&_rxMode==='coll'){rxAll.length=0;obj[key].forEach(function(r){rxAll.push(r);});ps.push(rxPushDiff());continue;}
+    ps.push(trackSave(key,_db.collection('app').doc(key).set({list:obj[key],ts:Date.now()})));}
+  return Promise.all(ps).then(function(){var f=Object.keys(_saveFail);if(f.length)alert('⚠️ Lưu lên đám mây THẤT BẠI: '+f.map(function(k){return (SAVE_NAMES[k]||k)+' ('+_saveFail[k]+')';}).join('; ')+'\nDữ liệu chỉ nằm trên máy này. Hãy kiểm tra mạng rồi nhập lại file sao lưu.');});
 }
 /* ===== Khởi tạo ===== */
 buildDrugDatalist();addRow();addRow();setDate();initColResize();initRowDnD();renderKhoBars();
