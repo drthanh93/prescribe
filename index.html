@@ -2227,9 +2227,25 @@ function buildPrintView(){
 }
 var _pvJust=false,_pvJustT=null;
 function markPv(){_pvJust=true;clearTimeout(_pvJustT);_pvJustT=setTimeout(function(){_pvJust=false;},60000);}
-function doPrint(){_pvData=null;buildPrintView();markPv();sigPrintNotice(null);window.print();}
+/* Safari (WebKit) hoãn window.print() khi trang còn kết nối đang mở (Firestore long-polling luôn mở) => hộp thoại in không hiện.
+   Trên Safari: in từ 1 iframe ẩn chỉ chứa bản in (iframe không có kết nối treo). Trình duyệt khác vẫn dùng window.print(). */
+function _pvUseFrame(){var u=navigator.userAgent||'';return /AppleWebKit/.test(u)&&!/Chrome\/|Chromium|Edg\/|OPR\//.test(u);}
+function pvPrint(){
+  if(!_pvUseFrame()){window.print();return;}
+  try{
+    var old=document.getElementById('pvFrame');if(old)old.parentNode.removeChild(old);
+    var f=document.createElement('iframe');f.id='pvFrame';f.setAttribute('aria-hidden','true');f.tabIndex=-1;
+    f.style.cssText='position:fixed;left:-10000px;top:0;width:800px;height:1100px;border:0;';
+    document.body.appendChild(f);
+    var css=[].map.call(document.querySelectorAll('style'),function(x){return x.textContent;}).join('\n');
+    var w=f.contentWindow,d=w.document;d.open();
+    d.write('<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>'+esc(document.title)+'</title><style>'+css+'</style></head><body>'+$('printView').outerHTML+'</body></html>');
+    d.close();w.focus();w.print();
+  }catch(e){window.print();}
+}
+function doPrint(){_pvData=null;buildPrintView();markPv();sigPrintNotice(null);pvPrint();}
 /* In một toa đã lưu mà KHÔNG thay đổi đơn đang kê trên form */
-function printSavedRx(id){var rx=rxAll.find(function(x){return x.id===id;});if(!rx)return;_pvData=rx;buildPrintView();markPv();sigPrintNotice(rx);window.print();var em=String(rx.docEmail||'').toLowerCase();if(em&&em!=='local'&&!_sigMap[em]&&typeof _db!=='undefined'&&_db){_db.collection('perms').doc(em).get().then(function(sn){var v=sn.exists?(sn.data()||{}):{};if(v.sig){_sigMap[em]={sig:v.sig,title:v.docTitle||'',v:v.sigV||0};warmSig(v.sig);cleanSigRec(_sigMap[em],em,null);}}).catch(function(){});}}
+function printSavedRx(id){var rx=rxAll.find(function(x){return x.id===id;});if(!rx)return;_pvData=rx;buildPrintView();markPv();sigPrintNotice(rx);pvPrint();var em=String(rx.docEmail||'').toLowerCase();if(em&&em!=='local'&&!_sigMap[em]&&typeof _db!=='undefined'&&_db){_db.collection('perms').doc(em).get().then(function(sn){var v=sn.exists?(sn.data()||{}):{};if(v.sig){_sigMap[em]={sig:v.sig,title:v.docTitle||'',v:v.sigV||0};warmSig(v.sig);cleanSigRec(_sigMap[em],em,null);}}).catch(function(){});}}
 window.addEventListener('afterprint',function(){});
 window.addEventListener('beforeprint',function(){if(_pvJust)return;_pvData=null;buildPrintView();});
 
@@ -2301,7 +2317,7 @@ function cloudLogin(){
 }
 function cloudLogout(){if(_auth&&confirm('Đăng xuất khỏi tài khoản đám mây?'))_auth.signOut().then(function(){location.reload();});}
 /* ===== Tự kiểm tra bản mới ===== */
-const APP_BUILD='2026-12-16a';
+const APP_BUILD='2026-12-16b';
 let _newBuild=null;
 function checkAppUpdate(){
   if(!/^https?:$/.test(location.protocol))return;
